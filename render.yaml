@@ -1,0 +1,15 @@
+# One-click deploy on Render: New → Blueprint → pick this repo.
+# The persistent disk keeps accounts (data/db.json) across restarts and redeploys.
+services:
+  - type: web
+    name: universal-beasts
+    runtime: docker
+    plan: starter
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATA_DIR
+        value: /data
+    disk:
+      name: ub-data
+      mountPath: /data
+      sizeGB: 1

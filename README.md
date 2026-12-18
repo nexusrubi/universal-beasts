@@ -66,6 +66,20 @@ server/              Node game server: rooms, Discord OAuth, accounts (JSON file
 android/ ios/        Capacitor native projects (landscape, fullscreen, deep links)
 ```
 
+## Deploy the server (so accounts and online play work)
+
+**Render (easiest, about $7/month):** sign in at render.com with GitHub, choose **New → Blueprint**, and pick
+this repo. `render.yaml` creates the server plus a 1 GB disk, so accounts survive restarts. When it is live,
+copy its address (like `https://universal-beasts-xxxx.onrender.com`).
+Render's free plan works too, but it has no disk, so accounts are wiped whenever the server restarts.
+
+**Railway:** New Project → Deploy from GitHub repo. It finds the `Dockerfile`. Add a Volume mounted at `/data`,
+then Settings → Networking → Generate Domain.
+
+**Point the apps at it:** in the GitHub repo, go to Settings → Secrets and variables → Actions → Variables and add
+`UB_SERVER_URL` set to the server address (with `https://`, no trailing slash). Then re-run the build workflow.
+The web version is served by the server itself at the same address.
+
 ## 1. Run the server
 
 ```bash
