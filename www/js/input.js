@@ -8,7 +8,7 @@ addEventListener('mousedown', e => { if (e.target.tagName === 'CANVAS' || e.targ
 addEventListener('mouseup', e => { if (e.button === 0) mouse.l = false; if (e.button === 2) mouse.r = false; });
 addEventListener('contextmenu', e => e.preventDefault());
 
-export const touchState = {mx: 0, mz: 0, jump: false, punch: false, gl: false, gr: false};
+export const touchState = {mx: 0, mz: 0, jump: false, punch: false, gl: false, gr: false, both: false};
 // camera look: accumulated pixel deltas from touch drags / mouse, consumed once per frame
 const look = {dx: 0, dy: 0, taps: 0};
 export function consumeLook() { const r = {dx: look.dx, dy: look.dy, taps: look.taps}; look.dx = look.dy = 0; look.taps = 0; return r; }
@@ -46,7 +46,7 @@ export function setupTouch() {
   joy.addEventListener('pointermove', e => { if (e.pointerId === jid) moveJoy(e); });
   const endJoy = e => { if (e.pointerId !== jid) return; jid = null; knob.style.transform = ''; touchState.mx = touchState.mz = 0; };
   joy.addEventListener('pointerup', endJoy); joy.addEventListener('pointercancel', endJoy);
-  for (const [id, key] of [['bPunch', 'punch'], ['bJump', 'jump'], ['bL', 'gl'], ['bR', 'gr']]) {
+  for (const [id, key] of [['bPunch', 'punch'], ['bJump', 'jump'], ['bL', 'gl'], ['bR', 'gr'], ['bLR', 'both']]) {
     const el = document.getElementById(id);
     const on = v => e => { touchState[key] = v; el.classList.toggle('on', v); if (v) { el.setPointerCapture(e.pointerId); if (navigator.vibrate) navigator.vibrate(8); } e.preventDefault(); };
     el.addEventListener('pointerdown', on(true)); el.addEventListener('pointerup', on(false)); el.addEventListener('pointercancel', on(false));
@@ -62,7 +62,7 @@ export function readInput() {
   let jump = !!keys.Space, punch = !!(keys.KeyJ || keys.KeyF);
   let gl = both || mouse.l || !!keys.KeyZ, gr = both || mouse.r || !!keys.KeyX;
   if (Math.abs(touchState.mx) + Math.abs(touchState.mz) > .15) { mx = touchState.mx; mz = touchState.mz; }
-  jump ||= touchState.jump; punch ||= touchState.punch; gl ||= touchState.gl; gr ||= touchState.gr;
+  jump ||= touchState.jump; punch ||= touchState.punch; gl ||= touchState.gl || touchState.both; gr ||= touchState.gr || touchState.both;
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   for (const g of pads) {
     if (!g) continue;

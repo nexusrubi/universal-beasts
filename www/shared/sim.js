@@ -127,7 +127,25 @@ export const ARENAS = [
      {kind: 'ball', sph: .42, c: [3.0, .42, .8], m: 4},
    ],
    spawns: [[-3, 0, 1.2], [3, 0, -1.2], [-3, 0, -1.2], [3, 0, 1.2], [-4.2, 0, 0], [4.2, 0, 0], [0, 0, 2.3], [0, 0, -2.3]]},
+  {name: 'TRAINING GYM', training: true, killY: -6, sky: ['#1e2a3a', '#3b5068'],
+   boxes: [
+     {c: [0, -.3, 0], h: [5, .3, 3.5], col: '#3f7fbf', kind: 'mat'},
+     {c: [-4.2, .55, -2.6], h: [.8, .55, .6], col: '#e8a33a', kind: 'pad'},        // climbing practice blocks
+     {c: [-2.9, .3, -2.75], h: [.5, .3, .45], col: '#e05555', kind: 'pad'},
+     {c: [4.3, 1.0, -2.7], h: [.7, 1.0, .5], col: '#55b86a', kind: 'pad'},
+     {c: [0, -.3, 5.2], h: [1.6, .3, 1.7], col: '#3f7fbf', kind: 'mat'},          // a ledge over the drop to practise throws
+   ],
+   props: [
+     {kind: 'crate', box: [.3, .3, .3], c: [2.4, .3, -1.8], m: 7},
+     {kind: 'ball', sph: .42, c: [-1.8, .42, 1.6], m: 4},
+     {kind: 'barrel', cyl: [.26, .38], c: [3.6, .38, 1.8], m: 8},
+   ],
+   spawns: [[-2, 0, 0], [1.5, 0, 0], [2.8, 0, 1.4], [2.8, 0, -1.2], [0.5, 0, -2], [0.5, 0, 2], [-3.5, 0, 1.5], [3.8, 0, 0]]},
 ];
+export const TRAINING_ARENA = ARENAS.findIndex(a => a.training);
+export const PLAY_ARENAS = ARENAS.map((a, i) => i).filter(i => !ARENAS[i].training);
+// Training-mode "mods" (offline only). Multipliers apply to human players.
+export const DEFAULT_MODS = {power: 1, knock: 1, gravity: 1, jump: 1, speed: 1, time: 1, oneHit: false, god: false, fight: false, grip: false, dummies: 3};
 
 /* ----------------------------------------------------------------------------
    Helpers
@@ -231,6 +249,14 @@ class Beast {
   knockOut(t) { this.ko = Math.max(this.ko, t); this.stun = 0; this.releaseAll(); this.match.emit({e: 'ko', id: this.player.id}); }
 
   hurt(ob, other, dmg, dir, push, kind) {
+    const md = this.match.mods, mine = !this.player.bot;
+    if (mine) { dmg *= md.power; push *= md.knock; }
+    if (!ob.player.bot && md.god) dmg = 0;
+    if (mine && md.knock > 1) {                        // extra knockback launches the whole beast
+      const k = Math.min(30, (md.knock - 1) * push * .35);
+      for (const b of ob.bodies) { b.velocity.x += dir.x * k; b.velocity.y += Math.max(.25, dir.y) * k * .6; b.velocity.z += dir.z * k; }
+    }
+    if (mine && md.oneHit && dmg > 0) dmg = 999;
     ob.stun += dmg; ob.lastHitBy = this.player; ob.stagger = Math.max(ob.stagger, Math.min(.8, dmg / 40));
     other.velocity.vadd(dir.scale(push), other.velocity);
     ob.chest.velocity.vadd(dir.scale(push * .35), ob.chest.velocity);
@@ -309,7 +335,7 @@ class Beast {
       let d = want - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
       this.yaw += d * Math.min(1, dt * 9);
     }
-    const M = this.mass(), speed = grabbing ? 2.6 : 4.2;
+    const M = this.mass(), speed = (grabbing ? 2.6 : 4.2) * (this.player.bot ? 1 : this.match.mods.speed);
     const acc = (onGround ? 9 : 2.5) * s;
     const vx = pel.velocity.x, vz = pel.velocity.z;
     if (moving || onGround) {
@@ -319,7 +345,7 @@ class Beast {
     // hover spring: legs "hold up" the body
     if (hit && dist < PELVIS_REST_Y + .45) {
       const tgt = PELVIS_REST_Y - .02 + (moving ? Math.abs(Math.sin(this.phase)) * .05 : 0);
-      const f = Math.max(0, G * .9 + (tgt - dist) * 260 - pel.velocity.y * 18) * M * s;   // weight support + spring
+      const f = Math.max(0, this.match.g * .9 + (tgt - dist) * 260 - pel.velocity.y * 18) * M * s;   // weight support + spring
       pel.force.y += f * .6; ch.force.y += f * .4;
       if (ray.body.type === CANNON.Body.KINEMATIC) {          // ride moving platforms
         pel.force.x += (ray.body.velocity.x - vx) * 4 * M * s; pel.force.z += (ray.body.velocity.z - vz) * 4 * M * s;
@@ -341,7 +367,7 @@ class Beast {
         if (w.y < top - .02) { w.y = Math.min(top, w.y + dt * 2.5); g.c.pivotB.copy(g.body.pointToLocalFrame(w)); }
       }
       gp.y = top;
-      const ty = gp.y + .75, f = M * Math.max(0, G * 1.05 + (ty - ch.position.y) * 25 - ch.velocity.y * 6) * s;
+      const ty = gp.y + .75, f = M * Math.max(0, this.match.g * 1.05 + (ty - ch.position.y) * 25 - ch.velocity.y * 6) * s;
       ch.force.y += f * .65; pel.force.y += f * .35;
       ch.force.x += (gp.x - ch.position.x) * M * 8 * s; ch.force.z += (gp.z - ch.position.z) * M * 8 * s;
       if (ch.position.y > gp.y + .42) {                        // made it: let go and step onto the ledge
@@ -352,7 +378,7 @@ class Beast {
       }
     }
     if (inp.jump && !grabbing && onGround && this.jumpCd <= 0) {
-      for (const b of B) b.velocity.y = Math.max(b.velocity.y, 0) + 4.6;
+      for (const b of B) b.velocity.y = Math.max(b.velocity.y, 0) + 4.6 * (this.player.bot ? 1 : Math.sqrt(this.match.mods.jump)) * Math.sqrt(this.match.mods.gravity);
       this.jumpCd = .45; this.groundT = 0;
       this.match.emit({e: 'jump', id: this.player.id});
     }
@@ -404,7 +430,7 @@ class Beast {
         const tgt = v3(pel.position.x + Math.sin(this.yaw) * .35, pel.position.y + 1.55, pel.position.z + Math.cos(this.yaw) * .35);
         tgt.vsub(gb.position, tmpV);
         const strength = (vb.ko > 0 ? 1 : .45) * s;
-        const fy = vm * (G * .9 + tmpV.y * 30 - gb.velocity.y * 6) * strength;
+        const fy = vm * (this.match.g * .9 + tmpV.y * 30 - gb.velocity.y * 6) * strength;
         const fx = vm * (tmpV.x * 20 - gb.velocity.x * 5) * strength, fz = vm * (tmpV.z * 20 - gb.velocity.z * 5) * strength;
         for (const b of vb.bodies) { const k = b.mass / vm; b.force.x += fx * k; b.force.y += fy * k; b.force.z += fz * k; }
         pel.force.x -= fx; pel.force.y -= Math.max(0, fy); pel.force.z -= fz;
@@ -417,7 +443,7 @@ class Beast {
       const g = this.grabs[h]; if (!g) continue;
       const hb = B[h ? P.FA_R : P.FA_L];
       const a = hb.pointToWorldFrame(h ? HAND_TIP_R : HAND_TIP_L), b = g.body.pointToWorldFrame(g.c.pivotB);
-      if (a.distanceTo(b) > .45 || (g.body.beast && !g.body.beast.alive)) { this.world.removeConstraint(g.c); this.grabs[h] = null; }
+      if (a.distanceTo(b) > (this.match.mods.grip && !this.player.bot ? 3 : .45) || (g.body.beast && !g.body.beast.alive)) { this.world.removeConstraint(g.c); this.grabs[h] = null; }
     }
 
     if (this.kickT > 0) {                                   // dropkick pose: both legs out front, lean back
@@ -447,6 +473,7 @@ class Beast {
 function botThink(m, bot, dt) {
   const me = bot.beast, inp = bot.input;
   inp.mx = 0; inp.mz = 0; inp.jump = false; inp.punch = false;
+  if (m.training && !m.mods.fight) { inp.grab = false; return; }    // practice dummy
   if (!me || !me.alive || me.ko > 0) { inp.grab = false; return; }
   const ai = bot.ai || (bot.ai = {t: 0, target: null, grabT: 0, wobble: R(0, 6)});
   ai.t -= dt;
@@ -493,15 +520,23 @@ function botThink(m, bot, dt) {
    Match: one arena, a set of players, rounds of last-beast-standing
    -------------------------------------------------------------------------- */
 export class Match {
-  constructor({arena = 0, minPlayers = 4, maxPlayers = 8, onEvent = null} = {}) {
+  constructor({arena = 0, minPlayers = 4, maxPlayers = 8, onEvent = null, training = false, mods = null} = {}) {
+    this.training = training; this.mods = {...DEFAULT_MODS, ...(mods || {})};
+    if (training) arena = TRAINING_ARENA; else if (ARENAS[arena] && ARENAS[arena].training) arena = 0;
     this.arenaIndex = arena; this.minPlayers = minPlayers; this.maxPlayers = maxPlayers;
     this.onEvent = onEvent; this.players = []; this.time = 0; this.tick = 0;
     this.state = 'waiting'; this.timer = 1.5; this.round = 0; this.winner = null;
     this.buildWorld();
   }
   emit(ev) { if (this.onEvent) this.onEvent(ev); }
+  get g() { return G * this.mods.gravity; }
+  setMods(m) {
+    this.mods = {...this.mods, ...m};
+    this.world.gravity.set(0, -this.g, 0);
+    if (this.training) this.fillBots();
+  }
   buildWorld() {
-    const w = this.world = new CANNON.World({gravity: v3(0, -G, 0)});
+    const w = this.world = new CANNON.World({gravity: v3(0, -this.g, 0)});
     w.broadphase = new CANNON.SAPBroadphase(w);
     w.solver.iterations = 12; w.allowSleep = false;
     this.matBeast = new CANNON.Material('beast'); this.matGround = new CANNON.Material('ground');
@@ -546,13 +581,15 @@ export class Match {
   fillBots() {
     const humans = this.players.filter(p => !p.bot).length;
     let bots = this.players.filter(p => p.bot);
-    const want = Math.max(0, Math.min(this.maxPlayers, this.minPlayers) - humans);
+    const want = this.training ? Math.max(0, Math.min(7, this.mods.dummies | 0)) : Math.max(0, Math.min(this.maxPlayers, this.minPlayers) - humans);
     while (bots.length > want) { this.removePlayer(bots.pop().id); }
     let n = 0;
     while (bots.length < want) {
       const k = (this.round + n++) % BOT_LOOKS.length;
       const id = 'bot' + Math.random().toString(36).slice(2, 7);
-      bots.push(this.addPlayer({id, name: BOT_NAMES[(k + this.round) % BOT_NAMES.length], ...BOT_LOOKS[k], bot: true}));
+      const pl = this.addPlayer({id, name: this.training ? `Dummy ${bots.length + 1}` : BOT_NAMES[(k + this.round) % BOT_NAMES.length], ...BOT_LOOKS[k], bot: true});
+      if (this.training && this.state === 'playing') this.spawn(pl);
+      bots.push(pl);
     }
   }
   startRound() {
@@ -560,7 +597,9 @@ export class Match {
     this.world.constraints.slice().forEach(c => this.world.removeConstraint(c));
     for (const b of this.world.bodies.slice()) if (b.beast) this.world.removeBody(b);
     this.round++;
-    this.arenaIndex = (this.arenaIndex + (this.round > 1 ? 1 : 0)) % ARENAS.length;
+    if (!this.training && this.round > 1) {           // next arena in the rotation (the gym is training-only)
+      const k = PLAY_ARENAS.indexOf(this.arenaIndex); this.arenaIndex = PLAY_ARENAS[(k + 1) % PLAY_ARENAS.length];
+    }
     for (const b of this.statics) this.world.removeBody(b);
     this.buildWorld();
     this.fillBots();
@@ -571,8 +610,17 @@ export class Match {
       p.beast = new Beast(this, p, s[0] + (i >= sp.length ? .3 : 0), s[1] + .05 + (i >= sp.length ? 2 : 0), s[2], yaw);
     });
     this.state = 'countdown'; this.timer = 3; this.time = 0; this.winner = null;
+    if (this.training) { this.state = 'playing'; this.timer = 0; }
     this.emit({e: 'round', round: this.round, arena: this.arenaIndex});
   }
+  // training: put a beast back on the mat
+  spawn(p) {
+    if (p.beast && p.beast.alive) return;
+    const sp = this.arena.spawns, s = p.bot ? sp[1 + (this.players.indexOf(p) % (sp.length - 1))] : sp[0];
+    p.beast = new Beast(this, p, s[0] + Math.random() * .2, s[1] + .6, s[2], Math.atan2(sp[0][0] - s[0], sp[0][2] - s[2]) + (p.bot ? 0 : Math.PI / 2));
+    p.respawnT = 0;
+  }
+  resetDummies() { for (const p of this.players) if (p.bot) { if (p.beast) p.beast.destroy(); p.beast = null; this.spawn(p); } }
   step() {
     const dt = DT; this.tick++;
     if (this.state === 'waiting') {
@@ -618,7 +666,12 @@ export class Match {
           const g = q.beast.grabs[h]; if (g && g.body.beast === b) { this.world.removeConstraint(g.c); q.beast.grabs[h] = null; }
         }
         b.destroy();
+        if (this.training) p.respawnT = 1.5;
       }
+    }
+    if (this.training) {                                   // endless: respawn whoever fell
+      for (const p of this.players) if ((!p.beast || !p.beast.alive) && p.respawnT > 0 && (p.respawnT -= dt) <= 0) this.spawn(p);
+      return;
     }
     if (this.state === 'countdown') {
       this.timer -= dt; if (this.timer <= 0) { this.state = 'playing'; this.timer = 150; this.emit({e: 'go'}); }

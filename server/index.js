@@ -87,14 +87,42 @@ async function finishDiscordLogin(res, q) {
 
 /* ------------------------------------------------------------------ API */
 const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
+const attempts = new Map();   // ip -> {n, reset}: at most 10 login/register tries a minute
+function allowAttempt(ip) {
+  const now = Date.now(), a = attempts.get(ip);
+  if (!a || a.reset < now) { attempts.set(ip, {n: 1, reset: now + 60e3}); return true; }
+  return ++a.n <= 10;
+}
 async function api(req, res, pathname) {
   const account = db.accountForToken(bearer(req));
-  if (pathname === '/api/config') return json(res, 200, {discord: !!(DISCORD_CLIENT_ID && DISCORD_CLIENT_SECRET)});
+  if (pathname === '/api/config') return json(res, 200, {accounts: true, discord: !!(DISCORD_CLIENT_ID && DISCORD_CLIENT_SECRET)});
+  if (pathname === '/api/register' || pathname === '/api/login') {
+    if (req.method !== 'POST') return json(res, 405, {error: 'POST only'});
+    const ip = req.socket.remoteAddress || '?';
+    if (!allowAttempt(ip)) return json(res, 429, {error: 'Too many tries. Wait a minute and try again.'});
+    let body; try { body = await readBody(req); } catch { return json(res, 400, {error: 'bad json'}); }
+    const name = String(body.username || '').trim(), pass = String(body.password || '');
+    if (pathname === '/api/register') {
+      if (!USERNAME_RE.test(name)) return json(res, 400, {error: 'Username: 3-16 letters, numbers or _'});
+      if (pass.length < 6 || pass.length > 128) return json(res, 400, {error: 'Password must be at least 6 characters'});
+      if (db.usernameTaken(name, null)) return json(res, 409, {error: 'That username is taken'});
+      const acc = db.createPasswordAccount(name, pass);
+      return json(res, 200, {token: db.createSession(acc.id), profile: db.publicProfile(acc)});
+    }
+    const acc = db.findByUsername(name);
+    if (!db.checkPassword(acc, pass)) return json(res, 401, {error: 'Wrong username or password'});
+    return json(res, 200, {token: db.createSession(acc.id), profile: db.publicProfile(acc)});
+  }
   if (!account) return json(res, 401, {error: 'not logged in'});
   if (pathname === '/api/me') return json(res, 200, db.publicProfile(account));
   if (req.method !== 'POST') return json(res, 405, {error: 'POST only'});
   let body; try { body = await readBody(req); } catch { return json(res, 400, {error: 'bad json'}); }
   if (pathname === '/api/logout') { db.deleteSession(bearer(req)); return json(res, 200, {ok: true}); }
+  if (pathname === '/api/password') {
+    if (account.pw && !db.checkPassword(account, body.old)) return json(res, 401, {error: 'Current password is wrong'});
+    if (String(body.password || '').length < 6) return json(res, 400, {error: 'Password must be at least 6 characters'});
+    db.setPassword(account, body.password); return json(res, 200, {ok: true});
+  }
   if (pathname === '/api/username') {
     const name = String(body.username || '').trim();
     if (!USERNAME_RE.test(name)) return json(res, 400, {error: 'Use 3-16 letters, numbers or _'});

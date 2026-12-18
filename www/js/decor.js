@@ -91,6 +91,28 @@ export function buildBox(bx, G, out) {
     const side = M({map: t.hazard, roughness: .6}); mat = [side, side, M({map: bt, roughness: .75}), side, side, side];
     for (const sx of [-1, 1]) { const r = mesh(new THREE.CylinderGeometry(hy * .9, hy * .9, hz * 2.05, 16), M({color: '#555b66', metalness: .6, roughness: .35}), [bx.c[0] + sx * hx, bx.c[1], bx.c[2]], G, {rot: [Math.PI / 2, 0, 0]}); out.spin.push(r); }
   }
+  else if (k === 'mat') {                     // padded gym mat with white court lines
+    const mt = canvasTex(256, 256, (x, w, h) => {
+      x.fillStyle = bx.col; x.fillRect(0, 0, w, h);
+      for (let i = 0; i < 4; i++) { x.fillStyle = i % 2 ? 'rgba(0,0,0,.06)' : 'rgba(255,255,255,.05)'; x.fillRect(i * 64, 0, 64, h); }
+      x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = 2; for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(i * 64, 0); x.lineTo(i * 64, h); x.stroke(); }
+      noise(x, w, h, .06);
+    }, [hx / 1.25, hz / 1.25]);
+    const side = M({color: '#2c5a88', roughness: .9});
+    mat = [side, side, M({map: mt, roughness: .85}), side, side, side];
+    if (hx > 3) {                               // court lines + centre circle
+      const lm = new THREE.MeshBasicMaterial({color: '#e8eef5', transparent: true, opacity: .8});
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.17, 48), lm); ring.rotation.x = -Math.PI / 2; ring.position.set(bx.c[0], bx.c[1] + hy + .004, bx.c[2]); G.add(ring);
+      for (const [w2, d2, px, pz] of [[hx * 2 - .4, .07, 0, hz - .2], [hx * 2 - .4, .07, 0, -hz + .2], [.07, hz * 2 - .4, hx - .2, 0], [.07, hz * 2 - .4, -hx + .2, 0], [.07, hz * 2 - .4, 0, 0]]) {
+        const l = new THREE.Mesh(new THREE.PlaneGeometry(w2, d2), lm); l.rotation.x = -Math.PI / 2; l.position.set(bx.c[0] + px, bx.c[1] + hy + .004, bx.c[2] + pz); G.add(l);
+      }
+    }
+  }
+  else if (k === 'pad') {                     // foam training block, with piping along the edges
+    mat = M({color: bx.col, roughness: .9});
+    const pm = M({color: '#f4f1ea', roughness: .9});
+    for (const sy of [-1, 1]) for (const sz of [-1, 1]) mesh(new THREE.CylinderGeometry(.025, .025, hx * 2, 6), pm, [bx.c[0], bx.c[1] + sy * hy, bx.c[2] + sz * hz], G, {rot: [0, 0, Math.PI / 2], cast: false});
+  }
   else if (k === 'raft') mat = M({map: t.planks, roughness: .85, color: '#e8c88a'});
   else if (k === 'lamp') {                      // dock lamp post with a glowing lantern
     mat = M({color: '#2c2c34', metalness: .5, roughness: .4});
@@ -208,6 +230,7 @@ export function buildScenery(A, G, out, scene) {
   else if (name.includes('SKY')) sky(G, out);
   else if (name.includes('FOUNDRY')) foundry(G, out, scene);
   else if (name.includes('ATTIC')) attic(G, out);
+  else if (name.includes('GYM')) gym(G, out);
 }
 function cloudBank(G, n, r, y0, y1) {
   const cm = new THREE.MeshStandardMaterial({color: '#fff', roughness: 1});
@@ -357,6 +380,32 @@ function attic(G, out) {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const motes = new THREE.Points(geo, new THREE.PointsMaterial({color: '#fff6dc', size: .03, transparent: true, opacity: .7, depthWrite: false}));
   G.add(motes); out.motes = motes;
+}
+
+function gym(G, out) {
+  const t = textures();
+  // floor far below the mats, walls with padding, banners, ceiling lights, punching bags, a scoreboard
+  mesh(new THREE.BoxGeometry(40, .2, 40), M({color: '#22303f', roughness: 1}), [0, -7, 0], G, {cast: false});
+  const wall = M({map: (() => { const c = t.wall.clone(); c.needsUpdate = true; c.repeat.set(8, 2); return c; })(), color: '#8fa6bf'});
+  mesh(new THREE.BoxGeometry(24, 12, .3), wall, [0, 3, -6], G, {cast: false});
+  for (const x of [-12, 12]) mesh(new THREE.BoxGeometry(.3, 12, 20), wall, [x, 3, 3], G, {cast: false});
+  for (let i = 0; i < 9; i++) mesh(new THREE.BoxGeometry(2.3, 1.6, .25), M({color: i % 2 ? '#e05555' : '#3f7fbf', roughness: .9}), [-10 + i * 2.5, .6, -5.75], G, {cast: false});
+  const ban = canvasTex(512, 128, (x, w, h) => {
+    x.fillStyle = '#f2e6cf'; x.fillRect(0, 0, w, h); x.setLineDash([10, 8]); x.strokeStyle = '#8b6f5a'; x.lineWidth = 4; x.strokeRect(10, 10, w - 20, h - 20);
+    x.fillStyle = '#2a1d24'; x.font = 'bold 64px "Arial Black", sans-serif'; x.textAlign = 'center'; x.fillText('TRAINING', w / 2, 86);
+  });
+  mesh(new THREE.PlaneGeometry(5, 1.25), M({map: ban, roughness: 1}), [0, 4.6, -5.84], G, {cast: false});
+  for (const x of [-7, 7]) {
+    const lamp = mesh(new THREE.BoxGeometry(2.4, .12, .5), new THREE.MeshStandardMaterial({color: '#fff', emissive: '#eaf4ff', emissiveIntensity: 2}), [x * .6, 7, 0], G, {cast: false}); void lamp;
+  }
+  const l = new THREE.PointLight(0xeaf4ff, 18, 16, 1.4); l.position.set(0, 6.5, 0); G.add(l);
+  for (const [x, z] of [[-8, -3], [8, -3.5]]) {               // hanging punching bags (scenery)
+    mesh(new THREE.CylinderGeometry(.008, .008, 3, 4), M({color: '#333'}), [x, 5.5, z], G, {cast: false});
+    const bag = new THREE.Group(); bag.position.set(x, 4, z); G.add(bag);
+    mesh(new THREE.CapsuleGeometry(.35, 1.1, 6, 14), M({color: '#b3342f', roughness: .7}), [0, -1.1, 0], bag);
+    mesh(new THREE.CylinderGeometry(.36, .36, .1, 14), M({color: '#222'}), [0, -.5, 0], bag);
+    out.swing.push({o: bag, a: .06, s: .9});
+  }
 }
 
 /* ------------------------------------------------------------ animate scenery */

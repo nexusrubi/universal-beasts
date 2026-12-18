@@ -1,4 +1,4 @@
-// Tiny JSON-file database: accounts (Discord-linked) and login sessions.
+// Tiny JSON-file database: accounts (username + password, or Discord-linked) and login sessions.
 // Good for a small game server; swap for Postgres/SQLite if you outgrow it.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,6 +38,27 @@ export function upsertDiscordAccount(discordUser) {
   save();
   return a;
 }
+// passwords are stored as scrypt(salt, password); the plain password is never kept
+function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  return {salt, hash: crypto.scryptSync(String(password), salt, 64).toString('hex')};
+}
+export function findByUsername(name) {
+  const n = String(name).toLowerCase();
+  return Object.values(data.accounts).find(a => a.username && a.username.toLowerCase() === n) || null;
+}
+export function createPasswordAccount(username, password) {
+  const id = 'u' + crypto.randomBytes(8).toString('hex');
+  data.accounts[id] = {id, username, pw: hashPassword(password), coins: 100, wins: 0, rounds: 0,
+    owned: [...DEFAULT_OWNED], equipped: {...DEFAULT_EQUIPPED}, created: Date.now()};
+  save();
+  return data.accounts[id];
+}
+export function checkPassword(account, password) {
+  if (!account || !account.pw) return false;
+  const {hash} = hashPassword(password, account.pw.salt);
+  return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(account.pw.hash, 'hex'));
+}
+export function setPassword(account, password) { account.pw = hashPassword(password); save(); }
 export function createSession(accountId) {
   const token = crypto.randomBytes(32).toString('hex');
   data.sessions[token] = {accountId, expires: Date.now() + SESSION_MS};

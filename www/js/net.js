@@ -53,6 +53,8 @@ export const api = {
   buy: item => call('/api/buy', {item}),
   equip: eq => call('/api/equip', eq),
   logout: () => call('/api/logout', {}),
+  register: (username, password) => call('/api/register', {username, password}),
+  login: (username, password) => call('/api/login', {username, password}),
 };
 
 // Online session: receives snapshots and interpolates them ~110 ms in the past.

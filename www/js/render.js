@@ -183,8 +183,8 @@ export class Renderer {
     const D = this.decor = newDecorState();
     const sky = canvasTex(4, 256, (x, w, h) => { const gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, A.sky[0]); gr.addColorStop(1, A.sky[1]); x.fillStyle = gr; x.fillRect(0, 0, w, h); });
     sky.wrapS = sky.wrapT = THREE.ClampToEdgeWrapping; this.scene.background = sky;
-    const dark = A.name.includes('FOUNDRY'), attic = A.name.includes('ATTIC');
-    this.scene.fog = new THREE.Fog(A.sky[1], attic ? 14 : 24, attic ? 40 : 75);
+    const dark = A.name.includes('FOUNDRY'), attic = A.name.includes('ATTIC'), gym = A.name.includes('GYM');
+    this.scene.fog = new THREE.Fog(A.sky[1], attic || gym ? 14 : 24, attic || gym ? 40 : 75);
     this.hemi.intensity = dark ? 1.0 : attic ? .7 : 1.6; this.sun.intensity = dark ? 1.4 : attic ? .5 : 2.4;
     this.hemi.color.set(attic ? '#c8b8ff' : '#ffffff'); this.sun.color.set(attic ? '#9fbfff' : '#fff2dd');
     for (const bx of A.boxes) { const m = buildBox(bx, G, D); if (m && bx.kin) this.kin.push(m); }

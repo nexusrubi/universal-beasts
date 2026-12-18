@@ -2,7 +2,8 @@
 import {Renderer} from './render.js';
 import {readInput, setupTouch, isTouch, consumeLook, lookKeys, setupMouseLook, setupTouchLook} from './input.js';
 import {api, serverBase, isNative, getToken, setToken, captureTokenFromUrl, onDeepLinkLogin, loginWithDiscord, Online} from './net.js';
-import {Match, DT, ARENAS} from '../shared/sim.js';
+import {Match, DT, ARENAS, PLAY_ARENAS, DEFAULT_MODS} from '../shared/sim.js';
+import * as SFX from './sfx.js';
 import {COLORS, HATS, SKINS, DEFAULT_OWNED, DEFAULT_EQUIPPED, SLOTS, colorOf, itemById} from '../shared/items.js';
 
 const $ = id => document.getElementById(id);
@@ -22,14 +23,9 @@ const equipped = () => ({...DEFAULT_EQUIPPED, ...(S.profile ? S.profile.equipped
 const owned = () => S.profile ? S.profile.owned : DEFAULT_OWNED;
 
 /* ------------------------------------------------------------ audio */
-let AC = null;
-function audio() { if (!AC) try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {} if (AC && AC.state === 'suspended') AC.resume(); }
+function audio() { SFX.initAudio(); SFX.setVolume(S.settings.vol); }
 addEventListener('pointerdown', audio, {once: false}); addEventListener('keydown', audio);
-function sfx(f, dur, type = 'square', vol = .1, slide = 0, delay = 0) {
-  if (!AC) return; const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
-  o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f * slide), t + dur);
-  g.gain.setValueAtTime(Math.max(.0011, vol * S.settings.vol), t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur);
-}
+const sfx = (f, dur, type = 'square', vol = .1, slide = 0, delay = 0) => SFX.blip(f, slide ? f * slide : f, type, vol * .8, delay);
 const buzz = ms => { if (S.settings.vib && navigator.vibrate) try { navigator.vibrate(ms); } catch {} };
 
 /* ------------------------------------------------------------ renderer */
@@ -61,19 +57,41 @@ function renderProfile() {
 
   const base = serverBase();
   $('btnQuick').disabled = $('btnRoom').disabled = $('btnRoomOpen').disabled = !base;
-  $('menuNote').textContent = !base ? 'Online play and Discord login need the game server (see README). Practice works offline.'
-    : !S.discordEnabled ? 'Discord login is not switched on for this server yet. You can still play online as a guest.' : '';
+  $('menuNote').textContent = !base ? 'Online play and accounts need the game server (see README). Practice and Training work offline.' : '';
 }
-$('btnLogin').onclick = async () => {
+/* ------------------------------------------------------------ username + password accounts */
+let accMode = 'login';
+function setAccMode(m) {
+  accMode = m; const reg = m === 'register';
+  $('accTitle').textContent = reg ? 'Create account' : 'Log in';
+  $('accGo').textContent = reg ? 'Create account' : 'Log in';
+  show('accPass2', reg); $('accPass').autocomplete = reg ? 'new-password' : 'current-password';
+  $('accSwapTxt').textContent = reg ? 'Have an account?' : 'New here?';
+  $('accSwap').textContent = reg ? 'Log in' : 'Create an account';
+  $('accErr').textContent = '';
+}
+$('btnLogin').onclick = () => {
   audio();
-  if (!serverBase()) return info('Discord login needs a server',
-    'Logging in happens on the Universal Beasts server, and this build has no server address yet. ' +
+  if (!serverBase()) return info('Accounts need the game server',
+    'Accounts are saved on the Universal Beasts server, and this build has no server address yet. ' +
     'Deploy the server (see README → Run the server), set the UB_SERVER_URL variable in the GitHub repo, then rebuild the app.');
-  if (!S.discordEnabled) { await refreshProfile(); if (!S.discordEnabled) return info('Discord login is off on this server',
-    'The server is running but has no Discord app keys. Set DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET and PUBLIC_URL on the server ' +
-    '(README → Set up Discord login), and add the redirect URL shown in the server log to your Discord app.'); }
-  try { await loginWithDiscord(); } catch (e) { info('Could not open Discord', e.message); }
+  setAccMode('login'); show('accPanel'); $('accUser').focus();
 };
+$('accClose').onclick = () => show('accPanel', false);
+$('accSwap').onclick = e => { e.preventDefault(); setAccMode(accMode === 'login' ? 'register' : 'login'); };
+$('accGo').onclick = async () => {
+  const u = $('accUser').value.trim(), p = $('accPass').value;
+  $('accErr').textContent = '';
+  if (accMode === 'register' && p !== $('accPass2').value) { $('accErr').textContent = 'Passwords do not match'; return; }
+  $('accGo').disabled = true;
+  try {
+    const r = accMode === 'register' ? await api.register(u, p) : await api.login(u, p);
+    setToken(r.token); S.profile = r.profile; $('accPass').value = $('accPass2').value = '';
+    show('accPanel', false); renderProfile(); previewLook(); toast(accMode === 'register' ? `Welcome, ${u}!` : `Welcome back, ${r.profile.username}!`);
+  } catch (err) { $('accErr').textContent = err.message === 'offline' ? 'Cannot reach the server' : err.message; }
+  $('accGo').disabled = false;
+};
+for (const id of ['accUser', 'accPass', 'accPass2']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('accGo').click(); });
 function info(title, text) {
   let el = $('infoPanel');
   if (!el) { el = document.createElement('div'); el.id = 'infoPanel'; el.className = 'panel'; document.body.appendChild(el); el.onclick = e => { if (e.target === el || e.target.tagName === 'BUTTON') el.remove(); }; }
@@ -158,7 +176,7 @@ function renderSettings() {
     for (const b of $(id).children) b.classList.toggle('on', String(st[key]) === b.dataset.v);
 }
 $('setSens').oninput = e => { S.settings.sens = +e.target.value; saveSettings(); renderSettings(); };
-$('setVol').oninput = e => { S.settings.vol = +e.target.value; saveSettings(); renderSettings(); };
+$('setVol').oninput = e => { S.settings.vol = +e.target.value; SFX.setVolume(S.settings.vol); saveSettings(); renderSettings(); };
 for (const [id, key] of [['setInvert', 'invert'], ['setQuality', 'quality'], ['setVib', 'vib']])
   $(id).onclick = e => { const v = e.target.dataset.v; if (v == null) return; S.settings[key] = key === 'quality' ? v : +v; saveSettings(); renderSettings(); if (key === 'quality') R.setQuality(v); };
 $('btnSettings').onclick = $('hSettings').onclick = () => { if (document.exitPointerLock) document.exitPointerLock(); renderSettings(); show('settingsPanel'); };
@@ -172,19 +190,55 @@ function previewLook() {               // dress the first demo beast in your loo
 /* ------------------------------------------------------------ game modes */
 function startDemo() {                  // menu backdrop: bots brawling
   stopGame(); S.mode = 'menu';
-  S.match = new Match({arena: Math.floor(Math.random() * ARENAS.length), minPlayers: 4, onEvent: () => {}});
+  S.match = new Match({arena: PLAY_ARENAS[Math.floor(Math.random() * PLAY_ARENAS.length)], minPlayers: 4, onEvent: () => {}});
   S.match.addPlayer({id: 'demo', name: 'You', color: equipped().color, hat: equipped().hat, skin: equipped().skin, bot: true});
   S.match.startRound(); S.meId = null; R.menuFollow = 'demo'; R.spectate = false;
   show('menu'); show('hud', false);
 }
 function startOffline() {
   stopGame(); S.mode = 'offline';
-  S.match = new Match({arena: Math.floor(Math.random() * ARENAS.length), minPlayers: 4, onEvent: e => onGameEvent(e)});
+  S.match = new Match({arena: PLAY_ARENAS[Math.floor(Math.random() * PLAY_ARENAS.length)], minPlayers: 4, onEvent: e => onGameEvent(e)});
   const name = S.profile ? (S.profile.username || 'You') : 'You';
   S.match.addPlayer({id: 'me', name, color: equipped().color, hat: equipped().hat, skin: equipped().skin});
   S.match.timer = .3; S.meId = 'me';
   enterHud('PRACTICE');
 }
+function startTraining() {
+  stopGame(); S.mode = 'offline';
+  S.match = new Match({training: true, mods: S.mods, onEvent: e => onGameEvent(e)});
+  const name = S.profile ? (S.profile.username || 'You') : 'You';
+  S.match.addPlayer({id: 'me', name, color: equipped().color, hat: equipped().hat, skin: equipped().skin});
+  S.match.startRound(); S.meId = 'me';
+  enterHud('TRAINING'); show('hMods', true); renderMods();
+}
+/* ------------------------------------------------------------ training mod menu */
+S.mods = {...DEFAULT_MODS, ...JSON.parse(localStorage.getItem('ub_mods') || '{}')};
+const MOD_SLIDERS = [
+  ['power', 'Hit power', 1, 10, .5, 'x'], ['knock', 'Knockback', 1, 10, .5, 'x'], ['gravity', 'Gravity', .2, 2, .1, 'x'],
+  ['jump', 'Jump height', 1, 4, .25, 'x'], ['speed', 'Run speed', 1, 3, .25, 'x'], ['time', 'Game speed', .25, 1.5, .05, 'x'],
+  ['dummies', 'Dummies', 0, 7, 1, ''],
+];
+const MOD_TOGGLES = [['oneHit', 'One-hit KO'], ['god', 'God mode (you never get dizzy)'], ['fight', 'Dummies fight back'], ['grip', 'Iron grip (grabs never slip)']];
+function renderMods() {
+  const m = S.mods;
+  $('modList').innerHTML = MOD_SLIDERS.map(([k, label, mn, mx, st, u]) =>
+    `<div class="set mod"><span>${label}</span><input type="range" data-mod="${k}" min="${mn}" max="${mx}" step="${st}" value="${m[k]}"><span>${(+m[k]).toFixed(st < 1 ? 2 : 0).replace(/\.?0+$/, '') || '0'}${u}</span></div>`).join('')
+    + MOD_TOGGLES.map(([k, label]) => `<label class="tog"><input type="checkbox" data-mod="${k}" ${m[k] ? 'checked' : ''}> ${label}</label>`).join('');
+}
+function applyMods(patch) {
+  Object.assign(S.mods, patch); localStorage.setItem('ub_mods', JSON.stringify(S.mods));
+  if (S.match && S.match.training) S.match.setMods(S.mods);
+}
+$('modList').addEventListener('input', e => {
+  const k = e.target.dataset.mod; if (!k) return;
+  applyMods({[k]: e.target.type === 'checkbox' ? e.target.checked : +e.target.value});
+  if (e.target.type === 'range') e.target.nextElementSibling.textContent = (+e.target.value).toFixed(+e.target.step < 1 ? 2 : 0).replace(/\.?0+$/, '') + (MOD_SLIDERS.find(x => x[0] === k)[5]);
+});
+$('hMods').onclick = () => { if (document.exitPointerLock) document.exitPointerLock(); renderMods(); $('modPanel').classList.toggle('hidden'); };
+$('modClose').onclick = () => show('modPanel', false);
+$('modReset').onclick = () => { applyMods({...DEFAULT_MODS}); renderMods(); };
+$('modRespawn').onclick = () => { if (S.match && S.match.training) S.match.resetDummies(); };
+$('modPreset').onclick = () => { applyMods({power: 8, knock: 8}); renderMods(); toast('💥 Super punch!'); };
 function startOnline(room) {
   stopGame(); S.mode = 'online'; S.meId = null;
   S.online = new Online({room, color: equipped().color, skin: equipped().skin,
@@ -195,7 +249,7 @@ function startOnline(room) {
   enterHud('Connecting…');
 }
 function enterHud(tag) {
-  show('menu', false); show('hud'); $('roomTag').textContent = tag; banner('', ''); R.menuFollow = null; R.camInit = false;
+  show('menu', false); show('hud'); $('roomTag').textContent = tag; banner('', ''); show('hMods', false); show('modPanel', false); R.menuFollow = null; R.camInit = false;
   $('feed').innerHTML = '';
   show('touch', isTouch());
 }
@@ -203,6 +257,7 @@ function stopGame() {
   if (S.online) { S.online.close(); S.online = null; }
   S.match = null; R.clearBeasts(); if (document.exitPointerLock && document.pointerLockElement) document.exitPointerLock();
 }
+$('btnTraining').onclick = () => { audio(); if (canFull && isTouch()) goFullscreen(); if (ready) startTraining(); };
 $('btnOffline').onclick = () => { audio(); if (canFull && isTouch()) goFullscreen(); if (ready) startOffline(); };
 $('btnQuick').onclick = () => { audio(); if (canFull && isTouch()) goFullscreen(); if (ready) startOnline(null); };
 $('btnRoom').onclick = () => {
@@ -228,28 +283,30 @@ const nameOf = id => { const snap = currentSnap(); const p = snap && snap.pl.fin
 function onGameEvent(e) {
   const mine = e.id === S.meId;
   switch (e.e) {
-    case 'round': banner(ARENAS[e.arena].name, `Round ${e.round} · last beast standing wins`, 3); sfx(330, .2, 'triangle', .08); break;
+    case 'round': if (S.match && S.match.training) { banner('TRAINING', 'Open MODS (top right) to tweak the physics', 2.5); break; }
+      banner(ARENAS[e.arena].name, `Round ${e.round} · last beast standing wins`, 3); sfx(330, .2, 'triangle', .08); break;
     case 'go': banner('GO!', '', 1); sfx(660, .25, 'square', .08, 1.5); break;
-    case 'swing': if (mine) sfx(240, .05, 'triangle', .03); break;
+    case 'swing': if (mine) SFX.whoosh(.8); break;
     case 'hit': {
       const big = e.kind === 'haymaker' || e.kind === 'kick';
-      sfx(e.head ? 110 : 150, big ? .18 : .1, 'square', big ? .14 : .1, .5); R.burst(e.p, big ? '#ffd24a' : '#fff6c2', big ? 16 : 8, big ? 5 : 3);
+      if (e.kind === 'kick') SFX.kick(); else SFX.hit(e.kind === 'haymaker' ? 1.4 + Math.min(1, (e.dmg || 0) / 60) : .7 + Math.min(.5, (e.dmg || 0) / 40), e.head); R.burst(e.p, big ? '#ffd24a' : '#fff6c2', big ? 16 : 8, big ? 5 : 3);
       R.burst(e.p, '#f4ecdc', big ? 8 : 4, 2, .03);                 // tufts of plush stuffing
       if (mine || e.by === S.meId) { buzz(big ? 40 : 15); if (big) R.shake = Math.max(R.shake, mine ? 1 : .5); }
       if (big && e.by === S.meId) feed(`💥 ${e.kind === 'kick' ? 'Dropkick' : 'Haymaker'} on ${esc(nameOf(e.id))}`);
       break;
     }
-    case 'haymaker': if (mine) sfx(160, .25, 'sawtooth', .07, 2.2); break;
-    case 'kick': sfx(380, .18, 'triangle', .07, .5); break;
-    case 'climb': if (mine) sfx(420, .2, 'sine', .06, 1.6); break;
-    case 'ko': sfx(700, .45, 'sawtooth', .06, .25); feed(`💫 ${esc(nameOf(e.id))} is knocked out`); if (mine) { banner('KNOCKED OUT!', 'mash nothing — you will wake up', 1.6); buzz([40, 30, 40]); } break;
-    case 'jump': if (mine) sfx(300, .12, 'sine', .05, 1.8); break;
-    case 'grab': if (mine) sfx(520, .05, 'sine', .05); break;
-    case 'throw': sfx(200, .3, 'sine', .07, 3); break;
+    case 'haymaker': SFX.whoosh(1.6); break;
+    case 'kick': SFX.whoosh(1.3); break;
+    case 'climb': if (mine) SFX.thud(.6); break;
+    case 'ko': SFX.ko(); feed(`💫 ${esc(nameOf(e.id))} is knocked out`); if (mine) { banner('KNOCKED OUT!', 'mash nothing — you will wake up', 1.6); buzz([40, 30, 40]); } break;
+    case 'jump': if (mine) SFX.jump(); break;
+    case 'grab': if (mine) SFX.grab(); break;
+    case 'throw': SFX.whoosh(2); break;
     case 'out': {
-      R.burst(e.p, '#d8f2ff', 24, 5, .09); sfx(90, .5, 'sawtooth', .08, .4);
+      { const lava = !!(ARENAS[R.arenaIndex] && ARENAS[R.arenaIndex].liquid && ARENAS[R.arenaIndex].liquid.kind === 'lava'), wet = !!(ARENAS[R.arenaIndex] && ARENAS[R.arenaIndex].liquid);
+        R.burst(e.p, lava ? '#ffb347' : '#d8f2ff', 24, 5, .09); if (wet) SFX.splash(lava); else SFX.whoosh(1.2); }
       feed(e.by ? `🥊 ${esc(nameOf(e.by))} ➜ ${esc(nameOf(e.id))}` : `🌊 ${esc(nameOf(e.id))} fell out`);
-      if (mine) { banner('YOU\'RE OUT!', 'tap to watch other beasts', 2); buzz(150); }
+      if (mine) { banner('YOU\'RE OUT!', S.match && S.match.training ? 'respawning…' : 'tap to watch other beasts', 2); buzz(150); }
       else if (e.by && e.by === S.meId) { banner(`You eliminated ${nameOf(e.id)}!`, '', 1.5); }
       break;
     }
@@ -288,7 +345,7 @@ function applyLook(dt, sample) {
 }
 function updateHud(a) {
   const alive = a.pl.filter(p => p.b).length;
-  $('hTimer').textContent = a.st === 'playing' ? `⏱ ${Math.floor(a.tm / 60)}:${String(Math.floor(a.tm % 60)).padStart(2, '0')}` : a.st === 'countdown' ? 'GET READY' : '—';
+  $('hTimer').textContent = S.match && S.match.training ? '∞ TRAINING' : a.st === 'playing' ? `⏱ ${Math.floor(a.tm / 60)}:${String(Math.floor(a.tm % 60)).padStart(2, '0')}` : a.st === 'countdown' ? 'GET READY' : '—';
   $('hAlive').textContent = `🐾 ${alive} left`;
   const me = a.pl.find(p => p.id === S.meId);
   const st = me && me.b ? (me.ko ? 100 : me.st || 0) : 0;
@@ -309,7 +366,7 @@ function frame(now) {
     let sample = null;
     if (S.match) {                                    // offline or menu demo: run the sim locally
       if (S.mode === 'offline') S.match.setInput('me', worldInput());
-      acc += dt; let n = 0;
+      acc += dt * (S.match.training ? S.mods.time : 1); let n = 0;
       while (acc >= DT && n++ < 6) { S.match.step(); acc -= DT; }
       S.lastSnap = S.match.snapshot(); sample = {a: S.lastSnap, b: null, alpha: 0};
     } else if (S.online) {

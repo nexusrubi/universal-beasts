@@ -12,8 +12,13 @@ the other beasts off the arena. The last beast standing wins the round.
 - **Online multiplayer:** the server runs the physics for everyone (no desyncs, no cheating),
   and phones send inputs and draw the result. Quick Match fills rooms with bots, and private rooms
   work with a code you share with friends.
-- **Discord login:** sign in with Discord and choose your username. Your coins, items, wins
-  and equipped look are saved on the server, on every device.
+- **Accounts:** sign up with a username and password (stored as salted scrypt hashes). Your coins, items,
+  wins and equipped look are saved on the server and follow you to every device.
+- **Training mode:** an endless gym with practice dummies that respawn, and a **mod menu** for hit power,
+  knockback, gravity, jump height, run speed, slow motion, number of dummies, one-hit KO, god mode, dummies
+  that fight back, and iron grip.
+- **Sound:** punches, haymakers, dropkicks, whooshes, splashes and knockouts are synthesised live with Web Audio
+  (layered thumps, fabric impacts and transients), so there are no audio files and nothing to license.
 - **Locker & shop:** skins, colours and hats bought with coins earned online (+10 per round, +50 per win).
   The default **Plush** skin is fuzzy, worn fabric with round bear ears, flat black eyes, a stitched nose and smile,
   and seams. Patchwork, Knitted and Smooth skins are also available. Every texture is painted procedurally at runtime.
@@ -35,7 +40,8 @@ owner. Make sure you have the rights to ship it in a published app.
 | Look | drag anywhere | mouse (click to lock), Q / E | right stick |
 | Jab / haymaker | tap / hold PUNCH | J, F or left click (tap / hold) | X / RB |
 | Dropkick | PUNCH in the air | jump, then J | jump, then X |
-| Left / right arm (hold) | L / R | left / right click (or Z / X), Shift = both | LB+LT / RB+RT |
+| Left / right arm (hold) | L / R | left / right click (or Z / X) | LB+LT / RB+RT |
+| Both arms (hold) | L+R | Shift, K or G | both |
 | Lift / climb a ledge | hold L + R, then JUMP | both arms + Space | both arms + A |
 | Throw | let go of both arms while lifting | | |
 
@@ -86,7 +92,11 @@ Opening the server URL in a browser also lets you play the web version.
 | `PORT` | listen port (default 8080) |
 | `DATA_DIR` | where accounts are saved (default `./data`; mount a volume in Docker) |
 
-## 2. Set up Discord login
+## 2. (Optional) Discord login
+
+Username/password accounts work out of the box. Discord sign-in is still supported by the server
+if you want it, but the app no longer shows the button.
+
 
 1. Go to https://discord.com/developers/applications → **New Application**.
 2. **OAuth2** → copy the **Client ID** and reset/copy the **Client Secret**.

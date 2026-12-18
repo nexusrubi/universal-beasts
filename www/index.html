@@ -66,7 +66,7 @@
   #pname { font-weight:900; font-size:13px; cursor:pointer; }
   #coins { color:var(--yellow); font-weight:800; font-size:10px; }
   #profBtns .mi { font-size:11px; padding:2px 0 2px 12px; letter-spacing:.03em; }
-  #btnLogin { color:#aab2ff; }
+  #btnLogin { color:#ffd84d; }
   #lookCard { position:absolute; right:calc(12px + var(--safe-r)); bottom:calc(10px + var(--safe-b)); font-size:11px; font-weight:800; opacity:.85;
     background:rgba(10,8,20,.5); border-radius:10px; padding:4px 10px; }
   #lookCard b { color:var(--yellow); }
@@ -146,6 +146,15 @@
   #bPunch { right:calc(14px + var(--safe-r)); bottom:calc(78px + var(--safe-b)); background:rgba(255,93,93,.8); }
   #bJump  { right:calc(78px + var(--safe-r)); bottom:calc(78px + var(--safe-b)); background:rgba(63,169,245,.8); }
   .tb.arm i { font-size:20px; font-family:"Arial Black",sans-serif; }
+  #bLR { right:calc(142px + var(--safe-r)); bottom:calc(14px + var(--safe-b)); background:rgba(255,150,40,.75); }
+  #bLR i { font-size:14px; }
+  /* training mod menu: a slim side panel, the game keeps running behind it */
+  #modPanel { position:fixed; top:calc(34px + var(--safe-t)); right:calc(6px + var(--safe-r)); width:min(290px,46vw); max-height:calc(100% - 40px);
+    overflow:auto; background:rgba(16,14,30,.86); border:1px solid var(--line); border-radius:12px; padding:8px 10px; font-size:11px; z-index:5; }
+  #modPanel button { padding:.35em .7em; font-size:11px; border-radius:8px; box-shadow:0 2px 0 rgba(0,0,0,.35); }
+  .set.mod { grid-template-columns:78px 1fr 34px; gap:6px; margin:5px 0; font-size:11px; }
+  .tog { display:flex; align-items:center; gap:6px; margin:5px 0; font-weight:800; cursor:pointer; }
+  .tog input { width:16px; height:16px; accent-color:var(--yellow); }
 </style>
 </head>
 <body>
@@ -158,6 +167,7 @@
     <button id="btnRoomOpen" class="mi">PRIVATE ROOM</button>
     <div id="roomRow" class="hidden"><input id="roomCode" placeholder="CODE" maxlength="8"><button id="btnRoom" class="alt">Join / Create</button></div>
     <button id="btnOffline" class="mi">PRACTICE</button>
+    <button id="btnTraining" class="mi">TRAINING</button>
     <button id="btnLocker" class="mi">LOCKER</button>
     <button id="btnSettings" class="mi">SETTINGS</button>
     <button id="btnFull" class="mi">FULLSCREEN</button>
@@ -166,7 +176,7 @@
   <div id="profile">
     <div id="avatar"></div>
     <div><div id="pname" title="Change username">Guest</div><div id="coins"></div></div>
-    <div id="profBtns"><button id="btnLogin" class="mi">LOG IN WITH DISCORD</button><button id="btnLogout" class="mi hidden">LOG OUT</button></div>
+    <div id="profBtns"><button id="btnLogin" class="mi">LOG IN / SIGN UP</button><button id="btnLogout" class="mi hidden">LOG OUT</button></div>
   </div>
   <div id="lookCard"></div>
   <div id="ver">UNIVERSAL BEASTS · v0.4</div>
@@ -178,6 +188,21 @@
     <p style="opacity:.8">This is the name other players see. 3–16 letters, numbers or _.</p>
     <div class="row"><input id="unameInput" maxlength="16" autocomplete="off"><button id="unameSave">Save</button></div>
     <div id="unameErr" class="err"></div>
+  </div>
+</div>
+
+<div id="accPanel" class="panel hidden">
+  <div class="card" style="max-width:380px">
+    <div class="row" style="justify-content:space-between"><h2 id="accTitle">Log in</h2><button id="accClose" class="ghost">✕</button></div>
+    <p style="opacity:.8;margin:6px 0 10px;font-size:13px">Your account keeps your coins, items and wins on every device.</p>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <input id="accUser" placeholder="Username" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false">
+      <input id="accPass" type="password" placeholder="Password (6+ characters)" maxlength="128" autocomplete="current-password">
+      <input id="accPass2" type="password" placeholder="Repeat password" maxlength="128" autocomplete="new-password" class="hidden">
+      <button id="accGo">Log in</button>
+      <div id="accErr" class="err"></div>
+      <div style="font-size:13px;text-align:center"><span id="accSwapTxt">New here?</span> <a id="accSwap" href="#" style="color:#aab2ff;font-weight:800">Create an account</a></div>
+    </div>
   </div>
 </div>
 
@@ -216,11 +241,18 @@
   <div id="cross"></div>
   <div id="players"></div>
   <div id="center"><div id="hTimer">--</div><div id="hAlive">🐾 0</div></div>
-  <div id="topright"><span id="roomTag"></span><button id="hSettings" class="ghost">⚙️</button><button id="leave" class="warn">Leave</button></div>
+  <div id="topright"><span id="roomTag"></span><button id="hMods" class="gold hidden">MODS</button><button id="hSettings" class="ghost">⚙️</button><button id="leave" class="warn">Leave</button></div>
   <div id="feed"></div>
   <div id="banner"></div><div id="sub"></div>
   <div id="toast" style="opacity:0"></div>
   <div id="tags"></div>
+  <div id="modPanel" class="hidden">
+    <div class="row" style="justify-content:space-between;margin-bottom:4px"><b>🛠 MOD MENU</b><button id="modClose" class="ghost">✕</button></div>
+    <div id="modList"></div>
+    <div class="row" style="flex-wrap:wrap;gap:5px;margin-top:6px">
+      <button id="modPreset" class="warn">💥 Super punch</button><button id="modRespawn" class="alt">Respawn dummies</button><button id="modReset" class="ghost">Reset</button>
+    </div>
+  </div>
   <div id="spec" class="hidden"></div>
   <div id="status"><div id="statusTxt"></div><div id="dizzy"><div id="dizzyFill"></div></div></div>
   <div id="touch" class="hidden">
@@ -229,6 +261,7 @@
     <div id="bJump" class="tb"><i>⤴</i>JUMP</div>
     <div id="bL" class="tb arm"><i>L</i>ARM</div>
     <div id="bR" class="tb arm"><i>R</i>ARM</div>
+    <div id="bLR" class="tb arm"><i>L+R</i>BOTH</div>
   </div>
 </div>
 
