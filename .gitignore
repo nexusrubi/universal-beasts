@@ -8,3 +8,4 @@ data/
 !www/**/*.png
 !android/**/*.png
 !ios/**/*.png
+!site/**/*.png

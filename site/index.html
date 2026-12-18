@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Universal Beasts — wobbly plush brawler for Android, iPhone and web</title>
+<meta name="description" content="Universal Beasts: a free 3D wobbly-ragdoll party brawler. Punch, grab, climb and throw your friends off the arena. Download for Android and iPhone, or play in your browser.">
+<meta property="og:title" content="Universal Beasts">
+<meta property="og:description" content="Wobbly plush brawler. Download for Android and iPhone, or play in your browser.">
+<meta property="og:image" content="img/og.jpg">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="icon" href="img/favicon.png">
+<link rel="apple-touch-icon" href="img/icon-192.jpg">
+<style>
+  :root { --red:#e3161b; --red2:#a90d12; --silver:#d9d9de; --bg:#0b0b0d; --card:#151518; --line:#26262b; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:#eee; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; line-height:1.5; }
+  a { color:inherit; }
+  .wrap { width:min(1100px,92vw); margin:0 auto; }
+  nav { position:sticky; top:0; z-index:10; background:rgba(11,11,13,.85); backdrop-filter:blur(8px); border-bottom:1px solid var(--line); }
+  nav .wrap { display:flex; align-items:center; gap:18px; height:58px; }
+  nav img { height:40px; width:40px; border-radius:8px; }
+  nav b { font-weight:900; letter-spacing:.04em; font-style:italic; }
+  nav b span { color:var(--red); }
+  nav .links { margin-left:auto; display:flex; gap:18px; font-weight:700; font-size:14px; }
+  nav .links a { text-decoration:none; opacity:.8; } nav .links a:hover { opacity:1; color:var(--red); }
+  @media (max-width:640px) { nav .links a:not(.cta) { display:none; } }
+
+  .hero { position:relative; overflow:hidden; padding:40px 0 70px; text-align:center;
+    background:radial-gradient(ellipse at 50% 30%,#2a0a0c 0%,var(--bg) 60%); }
+  .hero img.logo { width:min(440px,80vw); height:auto; display:block; margin:0 auto -10px; border-radius:18px; }
+  .hero p.tag { font-size:clamp(17px,2.4vw,22px); color:var(--silver); max-width:640px; margin:0 auto 26px; }
+  .btns { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+  .btn { display:inline-flex; align-items:center; gap:10px; padding:14px 22px; border-radius:14px; font-weight:900; text-decoration:none;
+    letter-spacing:.02em; font-size:16px; transition:transform .1s, filter .15s; border:0; cursor:pointer; }
+  .btn:hover { transform:translateY(-2px); filter:brightness(1.1); }
+  .btn small { display:block; font-weight:600; font-size:12px; opacity:.85; letter-spacing:0; }
+  .btn .ic { font-size:26px; line-height:1; }
+  .red { background:linear-gradient(180deg,var(--red),var(--red2)); color:#fff; box-shadow:0 6px 24px rgba(227,22,27,.35); }
+  .silver { background:linear-gradient(180deg,#f2f2f5,#b9b9c0); color:#141416; }
+  .ghost { background:#1d1d22; color:#fff; border:1px solid #33333a; }
+  .swoosh { position:absolute; left:50%; bottom:-120px; width:1400px; height:240px; transform:translateX(-50%); border-radius:50%;
+    border-top:3px solid rgba(217,217,222,.18); pointer-events:none; }
+
+  section { padding:64px 0; border-top:1px solid var(--line); }
+  h2 { font-size:clamp(26px,4vw,38px); font-weight:900; font-style:italic; text-transform:uppercase; letter-spacing:.02em; margin:0 0 8px; }
+  h2 span { color:var(--red); }
+  .lead { color:#b8b8c0; margin:0 0 28px; max-width:700px; }
+
+  .shots { display:grid; grid-template-columns:2fr 1fr; gap:14px; }
+  .shots img { width:100%; height:100%; object-fit:cover; border-radius:14px; border:1px solid var(--line); display:block; }
+  .shots .side { display:grid; gap:14px; }
+  @media (max-width:760px) { .shots { grid-template-columns:1fr; } }
+
+  .feat { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:14px; }
+  .f { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; }
+  .f .e { font-size:28px; } .f h3 { margin:6px 0 4px; font-size:17px; } .f p { margin:0; color:#b0b0b8; font-size:14px; }
+
+  .dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; }
+  .dcard { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:22px; display:flex; flex-direction:column; gap:10px; }
+  .dcard h3 { margin:0; font-size:20px; display:flex; gap:10px; align-items:center; }
+  .dcard ol { margin:0; padding-left:20px; color:#b8b8c0; font-size:14px; }
+  .dcard .btn { justify-content:center; margin-top:auto; }
+  .note { font-size:12px; color:#8a8a92; }
+
+  table.keys { width:100%; border-collapse:collapse; font-size:14px; }
+  table.keys td, table.keys th { padding:8px 10px; border-bottom:1px solid var(--line); text-align:left; }
+  table.keys th { color:var(--silver); font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
+  kbd { background:#24242a; border:1px solid #3a3a42; border-radius:6px; padding:1px 6px; font-family:inherit; font-size:12px; font-weight:700; }
+
+  footer { padding:30px 0 50px; border-top:1px solid var(--line); color:#77777f; font-size:13px; text-align:center; }
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <img src="img/icon-192.jpg" alt="">
+  <b>UNIVERSAL <span>BEASTS</span></b>
+  <div class="links"><a href="#features">Features</a><a href="#controls">Controls</a><a class="cta" href="#download">Download</a></div>
+</div></nav>
+
+<header class="hero">
+  <div class="wrap">
+    <img class="logo" src="img/logo.jpg" alt="Universal Beasts logo">
+    <p class="tag">A wobbly 3D plush brawler. Punch, grab, climb and hurl your friends off the arena. Last beast standing wins.</p>
+    <div class="btns">
+      <a class="btn red" href="#download"><span class="ic">⬇</span><span>DOWNLOAD<small>Android &amp; iPhone · free</small></span></a>
+      <a class="btn silver" href="play/"><span class="ic">▶</span><span>PLAY IN BROWSER<small>no install needed</small></span></a>
+    </div>
+  </div>
+  <div class="swoosh"></div>
+</header>
+
+<section>
+  <div class="wrap">
+    <h2>See it <span>wobble</span></h2>
+    <p class="lead">Real-time active-ragdoll physics: every beast is a floppy stuffed toy held up by springy muscles. That means
+      no two fights play out the same.</p>
+    <div class="shots">
+      <img src="img/shot-brawl.jpg" alt="Four plush beasts brawling on the Jelly Docks">
+      <div class="side">
+        <img src="img/shot-plush.jpg" alt="Close-up of the plush bear skin">
+        <img src="img/shot-training.jpg" alt="Training gym with practice dummies">
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2>What's <span>inside</span></h2>
+    <p class="lead">Free, with no ads, on Android, iPhone and the web.</p>
+    <div class="feat">
+      <div class="f"><div class="e">🥊</div><h3>Punch, kick, haymaker</h3><p>Tap to jab, hold to wind up a haymaker, dropkick from the air, then grab and throw.</p></div>
+      <div class="f"><div class="e">🙌</div><h3>Two-arm control</h3><p>Raise your left and right arms separately. Look up to reach up, grab ledges and climb over.</p></div>
+      <div class="f"><div class="e">🌍</div><h3>Online multiplayer</h3><p>Quick Match or a private room code for your friends. Bots fill the empty spots.</p></div>
+      <div class="f"><div class="e">🧸</div><h3>Plush skins</h3><p>Fuzzy worn fabric, patchwork, knitted or smooth, plus colours and hats from the shop.</p></div>
+      <div class="f"><div class="e">🗺️</div><h3>Five arenas</h3><p>Jelly Docks, Sky Lifts, Conveyor Foundry, Toy Attic and the Training Gym.</p></div>
+      <div class="f"><div class="e">🛠️</div><h3>Training &amp; mod menu</h3><p>Practice dummies, plus mods for 10× hit power, huge knockback, moon gravity and slow motion.</p></div>
+      <div class="f"><div class="e">👤</div><h3>Accounts</h3><p>Username and password. Your coins, items and wins follow you to every device.</p></div>
+      <div class="f"><div class="e">📱</div><h3>Made for phones</h3><p>Touch controls, a third-person camera you drag to look around, gamepad support and fullscreen.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="download">
+  <div class="wrap">
+    <h2>Get the <span>game</span></h2>
+    <p class="lead">These links always point to the newest build.</p>
+    <div class="dl">
+      <div class="dcard">
+        <h3>🤖 Android</h3>
+        <ol>
+          <li>Tap <b>Download APK</b>.</li>
+          <li>Open the file. If asked, allow your browser to <b>install unknown apps</b>.</li>
+          <li>Tap <b>Install</b>, then open Universal Beasts.</li>
+        </ol>
+        <a class="btn red" href="https://github.com/nexusrubi/universal-beasts/releases/download/latest/UniversalBeasts.apk"><span class="ic">⬇</span><span>DOWNLOAD APK<small>Android 8+</small></span></a>
+      </div>
+      <div class="dcard">
+        <h3> iPhone &amp; iPad</h3>
+        <ol>
+          <li>Download the <b>IPA</b> below.</li>
+          <li>Install it with <b>AltStore</b> or <b>Sideloadly</b> on a computer, which signs it with your Apple ID.</li>
+          <li>On the phone: Settings → General → VPN &amp; Device Management → trust your Apple ID.</li>
+        </ol>
+        <a class="btn silver" href="https://github.com/nexusrubi/universal-beasts/releases/download/latest/UniversalBeasts-unsigned.ipa"><span class="ic">⬇</span><span>DOWNLOAD IPA<small>iOS 16+ · sideload</small></span></a>
+        <div class="note">Apple only allows App Store or sideloaded installs, so the IPA needs one of those tools.</div>
+      </div>
+      <div class="dcard">
+        <h3>🌐 Browser</h3>
+        <ol>
+          <li>Works on phones and computers.</li>
+          <li>Same accounts and online matches as the apps.</li>
+          <li>Tap <b>Fullscreen</b> in the menu for the best experience.</li>
+        </ol>
+        <a class="btn ghost" href="play/"><span class="ic">▶</span><span>PLAY NOW<small>Chrome, Safari, Edge, Firefox</small></span></a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="controls">
+  <div class="wrap">
+    <h2><span>Controls</span></h2>
+    <table class="keys">
+      <tr><th>Action</th><th>Touch</th><th>Keyboard / mouse</th><th>Gamepad</th></tr>
+      <tr><td>Move</td><td>left joystick</td><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>left stick</td></tr>
+      <tr><td>Look around</td><td>drag the screen</td><td>mouse (click to lock), <kbd>Q</kbd>/<kbd>E</kbd></td><td>right stick</td></tr>
+      <tr><td>Jump</td><td>JUMP</td><td><kbd>Space</kbd></td><td>A</td></tr>
+      <tr><td>Jab / haymaker</td><td>tap / hold PUNCH</td><td><kbd>J</kbd> or <kbd>F</kbd></td><td>X</td></tr>
+      <tr><td>Dropkick</td><td>PUNCH in the air</td><td>jump, then <kbd>J</kbd></td><td>jump, then X</td></tr>
+      <tr><td>Left / right arm</td><td>L / R</td><td>left / right click</td><td>LB·LT / RB·RT</td></tr>
+      <tr><td>Both arms</td><td>L+R</td><td><kbd>Shift</kbd></td><td>both</td></tr>
+      <tr><td>Lift / climb</td><td>L+R, then JUMP</td><td><kbd>Shift</kbd> + <kbd>Space</kbd></td><td>both arms + A</td></tr>
+    </table>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">© Universal Beasts · <a href="https://github.com/nexusrubi/universal-beasts">Source on GitHub</a></div>
+</footer>
+</body>
+</html>

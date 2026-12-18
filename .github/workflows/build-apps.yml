@@ -94,3 +94,33 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: UniversalBeasts-unsigned.ipa
+
+  # Every push to the default branch refreshes a rolling "latest" release that the website links to.
+  publish:
+    name: Publish latest downloads
+    needs: [android, ios]
+    if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Move the "latest" tag to this commit
+        run: |
+          git tag -f latest
+          git push -f origin refs/tags/latest
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Universal Beasts (latest build)
+          prerelease: false
+          make_latest: true
+          body: |
+            Newest build of Universal Beasts, made automatically from commit ${{ github.sha }}.
+            - **UniversalBeasts.apk**: Android. Open it on your phone and allow installing from this source.
+            - **UniversalBeasts-unsigned.ipa**: iPhone/iPad. Install with AltStore or Sideloadly (it signs it with your Apple ID).
+          files: |
+            dist/UniversalBeasts.apk
+            dist/UniversalBeasts-unsigned.ipa
