@@ -3,6 +3,18 @@
   "appName": "Universal Beasts",
   "webDir": "www",
   "backgroundColor": "#111111",
-  "android": { "allowMixedContent": false },
-  "ios": { "contentInset": "never" }
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#111111"
+  },
+  "ios": {
+    "contentInset": "never"
+  },
+  "plugins": {
+    "SystemBars": {
+      "hidden": true,
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
 }

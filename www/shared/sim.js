@@ -226,6 +226,8 @@ class Beast {
     this.match.emit({e: pow > 1.2 ? 'haymaker' : 'swing', id: this.player.id});
     this.punchHeld = 0;
   }
+  // each arm is held up separately (L / R); plain "grab" (bots, keyboard shift) means both
+  armHeld(h) { const i = this.player.input; return i.split ? !!(h ? i.gr : i.gl) : !!i.grab; }
   knockOut(t) { this.ko = Math.max(this.ko, t); this.stun = 0; this.releaseAll(); this.match.emit({e: 'ko', id: this.player.id}); }
 
   hurt(ob, other, dmg, dir, push, kind) {
@@ -262,7 +264,7 @@ class Beast {
       }
     }
     // grabbing (beasts or the world: grab ledges to hang on!)
-    if (this.player.input.grab && !this.grabs[hand] && other !== body && !(ob === this)) {
+    if (this.armHeld(hand) && !this.grabs[hand] && other !== body && !(ob === this)) {
       const tip = hand === 0 ? HAND_TIP_L : HAND_TIP_R;
       const wp = body.pointToWorldFrame(tip);
       const pivotB = other.pointToLocalFrame(wp);
@@ -380,7 +382,10 @@ class Beast {
     for (let h = 0; h < 2; h++) {
       const side = h ? -1 : 1, rest = v3(side, 0, 0);
       let dir, k = 70, d = 8;
-      if (grabbing) { dir = this.lifting ? v3(side * .15, .95, .3) : v3(side * .15, .12, 1); k = 120; d = 10; }
+      if (this.armHeld(h)) {
+        const ay = Math.max(-.8, Math.min(1.4, .12 + (inp.ap || 0) * 1.25));      // look up = reach up
+        dir = this.lifting ? v3(side * .15, .95, .3) : v3(side * .15, ay, Math.max(.2, 1 - Math.abs(ay) * .45)); k = 260; d = 14;
+      }
       else if (this.punchT > .08 && this.punchHand === h) { dir = v3(side * .05, .05, 1); k = 220 * Math.min(1.5, this.punchPow); d = 10; }
       else if (charging && this.punchHand !== h) { dir = v3(side * .7, .25, -.55); k = 160; d = 10; }   // wind-up: cocked back
       else dir = v3(side * .35, -.35, .85);              // classic wobbly "arms out front" stance
@@ -405,6 +410,9 @@ class Beast {
         pel.force.x -= fx; pel.force.y -= Math.max(0, fy); pel.force.z -= fz;
       }
     } else if (this.grabs[0] || this.grabs[1]) this.releaseAll(true);
+    if (grabbing) for (let h = 0; h < 2; h++) {           // let go with just one hand
+      const g = this.grabs[h]; if (g && !this.armHeld(h)) { this.world.removeConstraint(g.c); this.grabs[h] = null; }
+    }
     for (let h = 0; h < 2; h++) {                         // grabs snap if stretched too far
       const g = this.grabs[h]; if (!g) continue;
       const hb = B[h ? P.FA_R : P.FA_L];
@@ -532,7 +540,8 @@ export class Match {
   setInput(id, inp) {
     const p = this.players.find(q => q.id === id); if (!p) return;
     const c = v => Math.max(-1, Math.min(1, +v || 0));
-    p.input = {mx: c(inp.mx), mz: c(inp.mz), jump: !!inp.jump, punch: !!inp.punch, grab: !!inp.grab};
+    const gl = !!(inp.gl || (inp.grab && inp.gl === undefined)), gr = !!(inp.gr || (inp.grab && inp.gr === undefined));
+    p.input = {mx: c(inp.mx), mz: c(inp.mz), jump: !!inp.jump, punch: !!inp.punch, grab: gl || gr, gl, gr, ap: c(inp.ap), split: true};
   }
   fillBots() {
     const humans = this.players.filter(p => !p.bot).length;
@@ -575,7 +584,7 @@ export class Match {
     for (const p of this.players) {
       if (!p.beast || !p.beast.alive) continue;
       if (p.bot) botThink(this, p, dt);
-      if (!active) { p.input = {...p.input, mx: 0, mz: 0, jump: false, punch: false, grab: false}; }
+      if (!active) { p.input = {...p.input, mx: 0, mz: 0, jump: false, punch: false, grab: false, gl: false, gr: false}; }
     }
     const SUB = 2, h = dt / SUB;                       // 120 Hz physics for stable, punchy ragdolls
     for (let sub = 0; sub < SUB; sub++) {

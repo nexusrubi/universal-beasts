@@ -79,7 +79,7 @@ export class Online {
   }
   send(o) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
   sendInput(i) {
-    const arr = [+i.mx.toFixed(2), +i.mz.toFixed(2), i.jump ? 1 : 0, i.punch ? 1 : 0, i.grab ? 1 : 0], s = arr.join();
+    const arr = [+i.mx.toFixed(2), +i.mz.toFixed(2), i.jump ? 1 : 0, i.punch ? 1 : 0, (i.gl || i.gr) ? 1 : 0, i.gl ? 1 : 0, i.gr ? 1 : 0, +(i.ap || 0).toFixed(2)], s = arr.join();
     const now = performance.now();
     if (s !== this.lastInput || now - (this.lastSent || 0) > 250) { this.send({t: 'in', i: arr}); this.lastInput = s; this.lastSent = now; }
   }

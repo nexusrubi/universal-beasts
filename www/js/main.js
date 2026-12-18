@@ -39,7 +39,7 @@ R.setQuality(S.settings.quality);
 R.load().then(() => { ready = true; startDemo(); }).catch(e => { $('menuNote').textContent = 'Could not load the beast model: ' + e.message; });
 
 /* ------------------------------------------------------------ title */
-$('title').innerHTML = 'UNIVERSAL<br>' + [...'BEASTS'].map((c, i) => `<span style="animation-delay:${i * .12}s;color:${COLORS[(i + 1) % COLORS.length].color}">${c}</span>`).join('') + '<small>WOBBLY PLUSH BRAWLERS</small>';
+$('title').innerHTML = '<span class="t1">UNIVERSAL</span><span class="t2">' + [...'BEASTS'].map((c, i) => `<span style="animation-delay:${i * .12}s">${c}</span>`).join('') + '</span>';
 
 /* ------------------------------------------------------------ account */
 async function refreshProfile() {
@@ -58,14 +58,37 @@ function renderProfile() {
   const eq = equipped();
   $('lookCard').innerHTML = `Your beast: <b>${(itemById(eq.skin) || {}).name || 'Plush'}</b> · <b>${(itemById(eq.color) || {}).name}</b> · <b>${(itemById(eq.hat) || {}).name}</b>`;
   show('btnLogin', !p); show('btnLogout', !!p);
-  $('btnLogin').disabled = !S.discordEnabled;
+
   const base = serverBase();
-  $('btnQuick').disabled = $('btnRoom').disabled = !base;
-  $('menuNote').textContent = !base ? 'Online play needs a game server. Set its address in config.js (see README). Practice vs Bots works offline.'
-    : !S.discordEnabled ? 'Discord login is not set up on this server yet. You can still play online as a guest.'
-    : p ? '' : 'Guests can play online too, but only logged-in beasts earn coins and keep items.';
+  $('btnQuick').disabled = $('btnRoom').disabled = $('btnRoomOpen').disabled = !base;
+  $('menuNote').textContent = !base ? 'Online play and Discord login need the game server (see README). Practice works offline.'
+    : !S.discordEnabled ? 'Discord login is not switched on for this server yet. You can still play online as a guest.' : '';
 }
-$('btnLogin').onclick = async () => { try { await loginWithDiscord(); } catch (e) { $('menuNote').textContent = e.message; } };
+$('btnLogin').onclick = async () => {
+  audio();
+  if (!serverBase()) return info('Discord login needs a server',
+    'Logging in happens on the Universal Beasts server, and this build has no server address yet. ' +
+    'Deploy the server (see README → Run the server), set the UB_SERVER_URL variable in the GitHub repo, then rebuild the app.');
+  if (!S.discordEnabled) { await refreshProfile(); if (!S.discordEnabled) return info('Discord login is off on this server',
+    'The server is running but has no Discord app keys. Set DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET and PUBLIC_URL on the server ' +
+    '(README → Set up Discord login), and add the redirect URL shown in the server log to your Discord app.'); }
+  try { await loginWithDiscord(); } catch (e) { info('Could not open Discord', e.message); }
+};
+function info(title, text) {
+  let el = $('infoPanel');
+  if (!el) { el = document.createElement('div'); el.id = 'infoPanel'; el.className = 'panel'; document.body.appendChild(el); el.onclick = e => { if (e.target === el || e.target.tagName === 'BUTTON') el.remove(); }; }
+  el.innerHTML = `<div class="card" style="max-width:440px"><h2>${esc(title)}</h2><p style="opacity:.85;line-height:1.45">${esc(text)}</p><button>OK</button></div>`;
+}
+$('btnRoomOpen').onclick = () => { $('roomRow').classList.toggle('hidden'); if (!$('roomRow').classList.contains('hidden')) $('roomCode').focus(); };
+/* ------------------------------------------------------------ fullscreen */
+function goFullscreen() {
+  const d = document.documentElement, rq = d.requestFullscreen || d.webkitRequestFullscreen;
+  if (rq && !document.fullscreenElement && !document.webkitFullscreenElement) try { const r = rq.call(d, {navigationUI: 'hide'}); if (r && r.catch) r.catch(() => {}); } catch {}
+  try { screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}); } catch {}
+}
+const canFull = !isNative && !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+show('btnFull', canFull);
+$('btnFull').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else goFullscreen(); };
 $('btnLogout').onclick = async () => { try { await api.logout(); } catch {} setToken(null); S.profile = null; renderProfile(); };
 onDeepLinkLogin(() => refreshProfile());
 captureTokenFromUrl();
@@ -180,8 +203,8 @@ function stopGame() {
   if (S.online) { S.online.close(); S.online = null; }
   S.match = null; R.clearBeasts(); if (document.exitPointerLock && document.pointerLockElement) document.exitPointerLock();
 }
-$('btnOffline').onclick = () => { audio(); if (ready) startOffline(); };
-$('btnQuick').onclick = () => { audio(); if (ready) startOnline(null); };
+$('btnOffline').onclick = () => { audio(); if (canFull && isTouch()) goFullscreen(); if (ready) startOffline(); };
+$('btnQuick').onclick = () => { audio(); if (canFull && isTouch()) goFullscreen(); if (ready) startOnline(null); };
 $('btnRoom').onclick = () => {
   audio(); if (!ready) return;
   let code = $('roomCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -251,7 +274,8 @@ function currentSnap() {
 /* ------------------------------------------------------------ camera + HUD */
 function worldInput() {
   const i = readInput(), [x, z] = R.toWorld(i.mx, i.mz);
-  return {...i, mx: x, mz: z};
+  const ap = Math.max(-1, Math.min(1, (.32 - R.cam.pitch) * 2.2));   // look up = reach up
+  return {...i, mx: x, mz: z, ap};
 }
 const meAlive = sample => !!(sample && S.meId && sample.a.pl.some(p => p.id === S.meId && p.b));
 function applyLook(dt, sample) {

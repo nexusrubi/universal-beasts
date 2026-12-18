@@ -35,9 +35,11 @@ owner. Make sure you have the rights to ship it in a published app.
 | Look | drag anywhere | mouse (click to lock), Q / E | right stick |
 | Jab / haymaker | tap / hold PUNCH | J, F or left click (tap / hold) | X / RB |
 | Dropkick | PUNCH in the air | jump, then J | jump, then X |
-| Grab (hold) | GRAB | K, G, Shift or right click | B / triggers |
-| Lift / climb a ledge | hold GRAB + JUMP | grab + Space | grab + A |
-| Throw | let go of GRAB while lifting | | |
+| Left / right arm (hold) | L / R | left / right click (or Z / X), Shift = both | LB+LT / RB+RT |
+| Lift / climb a ledge | hold L + R, then JUMP | both arms + Space | both arms + A |
+| Throw | let go of both arms while lifting | | |
+
+A raised arm points where the camera looks, so look up to reach up and down to reach low. Whatever a raised hand touches, it grabs.
 
 Head punches hurt more. Enough damage knocks a beast out, and a knocked-out beast is easy to lift and throw.
 
