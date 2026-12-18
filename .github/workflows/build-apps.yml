@@ -23,7 +23,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
+      - name: Prepare preinstalled Android SDK
+        run: |
+          SDKM=$(ls -d $ANDROID_HOME/cmdline-tools/*/bin | sort -V | tail -1)/sdkmanager
+          yes | $SDKM --licenses > /dev/null || true
+          $SDKM "platforms;android-37" "build-tools;36.0.0" "platform-tools" > /dev/null || true
       - run: npm ci
       - run: npx cap sync android
       - name: Build debug APK (installable on any Android device)
