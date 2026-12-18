@@ -29,6 +29,9 @@ jobs:
           yes | $SDKM --licenses > /dev/null || true
           $SDKM "platforms;android-37" "build-tools;36.0.0" "platform-tools" > /dev/null || true
       - run: npm ci
+      - name: Point the app at the game server
+        if: ${{ vars.UB_SERVER_URL != '' }}
+        run: echo "window.UB_CONFIG = { server: '${{ vars.UB_SERVER_URL }}' };" > www/config.js
       - run: npx cap sync android
       - name: Build debug APK (installable on any Android device)
         working-directory: android
@@ -56,6 +59,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Point the app at the game server
+        if: ${{ vars.UB_SERVER_URL != '' }}
+        run: echo "window.UB_CONFIG = { server: '${{ vars.UB_SERVER_URL }}' };" > www/config.js
       - run: npx cap sync ios
       - name: Build .app without code signing
         run: |

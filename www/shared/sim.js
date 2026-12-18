@@ -1,0 +1,522 @@
+// Universal Beasts — shared game simulation (runs on the server for online play
+// and in the browser for offline play). Active-ragdoll beasts built with cannon-es.
+import * as CANNON from 'cannon-es';
+import {REST} from './rig.js';
+import {BOT_LOOKS, BOT_NAMES} from './items.js';
+
+export const DT = 1 / 60;
+export const SNAP_EVERY = 3;                 // 20 snapshots / second online
+const G = 18;                                // a little heavier than earth: snappier, less floaty
+const v3 = (x, y, z) => new CANNON.Vec3(x, y, z);
+const A = n => v3(REST[n][0], REST[n][1], 0);
+
+/* ----------------------------------------------------------------------------
+   Body layout (rest pose = the model's T-pose, facing +Z, feet on y=0)
+   -------------------------------------------------------------------------- */
+export const PART = {PELVIS: 0, CHEST: 1, HEAD: 2, UA_L: 3, FA_L: 4, UA_R: 5, FA_R: 6, TH_L: 7, SH_L: 8, TH_R: 9, SH_R: 10};
+const P = PART;
+const armL0 = REST.LeftArm[0], elbL = REST.LeftForeArm[0], handL = REST.LeftHandIndex4[0];
+const armY = REST.LeftArm[1];
+const hipX = REST.LeftUpLeg[0], hipY = REST.LeftUpLeg[1], kneeY = REST.LeftLeg[1];
+export const PARTS = [
+  // name, shape, half extents / radius, centre, mass
+  {n: 'pelvis', box: [.24, .14, .17], c: [0, .62, 0], m: 9},
+  {n: 'chest',  box: [.27, .2, .18],  c: [0, .98, 0], m: 11},
+  {n: 'head',   sph: .25,             c: [0, 1.46, .03], m: 4},
+  {n: 'uaL', box: [(elbL - armL0) / 2, .085, .085], c: [(armL0 + elbL) / 2, armY, 0], m: 1.6},
+  {n: 'faL', box: [(handL - elbL) / 2, .095, .095], c: [(elbL + handL) / 2, armY, 0], m: 1.8},
+  {n: 'uaR', box: [(elbL - armL0) / 2, .085, .085], c: [-(armL0 + elbL) / 2, armY, 0], m: 1.6},
+  {n: 'faR', box: [(handL - elbL) / 2, .095, .095], c: [-(elbL + handL) / 2, armY, 0], m: 1.8},
+  {n: 'thL', box: [.11, (hipY - kneeY) / 2, .11], c: [hipX, (hipY + kneeY) / 2, 0], m: 3},
+  {n: 'shL', box: [.11, kneeY / 2, .14], c: [hipX, kneeY / 2, .02], m: 3},
+  {n: 'thR', box: [.11, (hipY - kneeY) / 2, .11], c: [-hipX, (hipY + kneeY) / 2, 0], m: 3},
+  {n: 'shR', box: [.11, kneeY / 2, .14], c: [-hipX, kneeY / 2, .02], m: 3},
+];
+const JOINTS = [
+  // a, b, joint position, axis (direction of child at rest), cone angle, twist angle
+  [P.PELVIS, P.CHEST, [0, .78, 0], [0, 1, 0], .5, .4],
+  [P.CHEST, P.HEAD, [0, 1.2, 0], [0, 1, 0], .6, .7],
+  [P.CHEST, P.UA_L, [armL0, armY, 0], [1, 0, 0], 1.9, 1.2],
+  [P.UA_L, P.FA_L, [elbL, armY, 0], [1, 0, 0], 1.5, .3],
+  [P.CHEST, P.UA_R, [-armL0, armY, 0], [-1, 0, 0], 1.9, 1.2],
+  [P.UA_R, P.FA_R, [-elbL, armY, 0], [-1, 0, 0], 1.5, .3],
+  [P.PELVIS, P.TH_L, [hipX, hipY, 0], [0, -1, 0], 1.4, .4],
+  [P.TH_L, P.SH_L, [hipX, kneeY, 0], [0, -1, 0], 1.3, .2],
+  [P.PELVIS, P.TH_R, [-hipX, hipY, 0], [0, -1, 0], 1.4, .4],
+  [P.TH_R, P.SH_R, [-hipX, kneeY, 0], [0, -1, 0], 1.3, .2],
+];
+const HAND_TIP_L = v3(PARTS[P.FA_L].box[0] * .85, 0, 0), HAND_TIP_R = v3(-PARTS[P.FA_R].box[0] * .85, 0, 0);
+const PELVIS_REST_Y = PARTS[P.PELVIS].c[1];
+
+/* ----------------------------------------------------------------------------
+   Arenas (all original). Box: centre + half extents. kin = moving platform.
+   -------------------------------------------------------------------------- */
+export const ARENAS = [
+  {name: 'JELLY DOCKS', killY: -3, liquid: {y: -2.2, color: '#2a7bd6', kind: 'water'}, sky: ['#7cc8ff', '#e3f4ff'],
+   boxes: [
+     {c: [-3.6, -.3, 0], h: [2.6, .3, 2.6], col: '#a66a3f', kind: 'wood'},
+     {c: [3.6, -.3, 0], h: [2.6, .3, 2.6], col: '#a66a3f', kind: 'wood'},
+     {c: [-4.6, .45, -1.6], h: [.45, .45, .45], col: '#c98b4a', kind: 'crate'},
+     {c: [4.6, .45, 1.6], h: [.45, .45, .45], col: '#c98b4a', kind: 'crate'},
+     {c: [-2.4, .3, 2.1], h: [.3, .3, .3], col: '#c98b4a', kind: 'crate'},
+     {c: [0, -.25, 0], h: [.9, .14, 1.3], col: '#d9b26b', kind: 'raft', kin: {axis: 1, amp: .18, per: 3.2, ph: 0}},
+   ],
+   spawns: [[-4, 0, .6], [4, 0, -.6], [-2.2, 0, -1.4], [2.2, 0, 1.4], [-5, 0, 1.5], [5, 0, -1.5], [-3, 0, 0], [3, 0, 0]]},
+  {name: 'SKY LIFTS', killY: -9, sky: ['#ff9a6c', '#ffe4b8'],
+   boxes: [
+     {c: [0, -.3, 0], h: [2.4, .3, 2.4], col: '#6d7b8f', kind: 'metal'},
+     {c: [-4.6, -.2, 0], h: [1.3, .2, 1.6], col: '#f2c14e', kind: 'lift', kin: {axis: 1, amp: 2.2, per: 7, ph: 0}},
+     {c: [4.6, -.2, 0], h: [1.3, .2, 1.6], col: '#f2c14e', kind: 'lift', kin: {axis: 1, amp: 2.2, per: 7, ph: .5}},
+     {c: [0, 1.9, -3.4], h: [1.2, .15, .7], col: '#6d7b8f', kind: 'metal'},
+     {c: [0, .5, -2.6], h: [.6, .5, .25], col: '#55606f', kind: 'metal'},
+   ],
+   spawns: [[-1.2, 0, 1], [1.2, 0, -1], [-1.2, 0, -1], [1.2, 0, 1], [-4.6, 0, 0], [4.6, 0, 0], [0, 0, 0], [0, 0, 1.8]]},
+  {name: 'CONVEYOR FOUNDRY', killY: -2.5, liquid: {y: -1.8, color: '#ff6a1e', kind: 'lava'}, sky: ['#26192d', '#5a2f2a'],
+   boxes: [
+     {c: [-3.4, -.3, 0], h: [3, .3, 2.4], col: '#4a4f57', kind: 'belt', belt: [-1.6, 0, 0]},
+     {c: [3.4, -.3, 0], h: [3, .3, 2.4], col: '#4a4f57', kind: 'belt', belt: [1.6, 0, 0]},
+     {c: [0, -.22, 0], h: [.4, .3, 2.4], col: '#6a707a', kind: 'metal'},
+     {c: [-3.6, .25, -2.0], h: [.9, .25, .4], col: '#8a5a3a', kind: 'crate'},
+     {c: [3.6, .25, 2.0], h: [.9, .25, .4], col: '#8a5a3a', kind: 'crate'},
+   ],
+   spawns: [[-2.5, 0, .8], [2.5, 0, -.8], [-1, 0, -1.4], [1, 0, 1.4], [-4.5, 0, 0], [4.5, 0, 0], [0, 0, 0], [-2.5, 0, -1]]},
+];
+
+/* ----------------------------------------------------------------------------
+   Helpers
+   -------------------------------------------------------------------------- */
+const tmpQ = new CANNON.Quaternion(), tmpQ2 = new CANNON.Quaternion(), tmpV = v3(0, 0, 0), tmpV2 = v3(0, 0, 0);
+function quatFromTo(a, b, out) {               // shortest rotation taking unit vector a to b
+  const d = a.dot(b);
+  if (d < -0.9999) { out.setFromAxisAngle(Math.abs(a.x) < .9 ? v3(1, 0, 0) : v3(0, 1, 0), Math.PI); return out; }
+  const c = a.cross(b);
+  out.set(c.x, c.y, c.z, 1 + d); out.normalize(); return out;
+}
+// Spring a body's orientation toward target quaternion with a PD torque.
+function drive(body, qt, k, d) {
+  const q = body.quaternion;
+  q.conjugate(tmpQ); qt.mult(tmpQ, tmpQ2);       // error = qt * q^-1
+  let {x, y, z, w} = tmpQ2;
+  if (w < 0) { x = -x; y = -y; z = -z; w = -w; }
+  const s = Math.sqrt(x * x + y * y + z * z);
+  const ang = 2 * Math.atan2(s, w);
+  const I = body.inertia, m = (I.x + I.y + I.z) / 3, f = s > 1e-6 ? ang / s : 2;   // scale by inertia: stable PD
+  body.torque.x += m * (k * x * f - d * body.angularVelocity.x);
+  body.torque.y += m * (k * y * f - d * body.angularVelocity.y);
+  body.torque.z += m * (k * z * f - d * body.angularVelocity.z);
+}
+const YAXIS = v3(0, 1, 0);
+const R = (a, b) => a + Math.random() * (b - a);
+
+/* ----------------------------------------------------------------------------
+   Beast
+   -------------------------------------------------------------------------- */
+let bitCounter = 0;
+class Beast {
+  constructor(match, player, x, y, z, yaw) {
+    this.match = match; this.player = player; this.world = match.world;
+    this.bit = 1 << (1 + (bitCounter++ % 30));
+    this.bodies = []; this.constraints = [];
+    this.yaw = yaw; this.str = 1; this.stun = 0; this.ko = 0;
+    this.punchT = 0; this.punchCd = 0; this.punchHand = 0; this.punchHit = false; this.lastPunch = false;
+    this.jumpCd = 0; this.grounded = false; this.groundT = 0; this.phase = 0;
+    this.grabs = [null, null]; this.lifting = false; this.alive = true; this.lastHitBy = null;
+    const q0 = new CANNON.Quaternion(); q0.setFromAxisAngle(YAXIS, yaw);
+    const base = v3(x, y, z);
+    for (const p of PARTS) {
+      const shape = p.box ? new CANNON.Box(v3(...p.box)) : new CANNON.Sphere(p.sph);
+      const b = new CANNON.Body({mass: p.m, material: match.matBeast, linearDamping: .05, angularDamping: .3,
+        collisionFilterGroup: this.bit, collisionFilterMask: ~this.bit});
+      b.addShape(shape);
+      b.position.copy(base.vadd(q0.vmult(v3(...p.c))));
+      b.quaternion.copy(q0);
+      b.beast = this; b.part = this.bodies.length;
+      this.world.addBody(b); this.bodies.push(b);
+    }
+    for (const [ia, ib, jp, ax, cone, twist] of JOINTS) {
+      const a = this.bodies[ia], b = this.bodies[ib], pa = PARTS[ia].c, pb = PARTS[ib].c;
+      const c = new CANNON.ConeTwistConstraint(a, b, {
+        pivotA: v3(jp[0] - pa[0], jp[1] - pa[1], jp[2] - pa[2]),
+        pivotB: v3(jp[0] - pb[0], jp[1] - pb[1], jp[2] - pb[2]),
+        axisA: v3(...ax), axisB: v3(...ax), angle: cone, twistAngle: twist, collideConnected: false, maxForce: 1e5});
+      this.world.addConstraint(c); this.constraints.push(c);
+    }
+    for (const b of this.bodies) b.addEventListener('collide', e => this.onCollide(b, e));
+  }
+  get pelvis() { return this.bodies[P.PELVIS]; }
+  get chest() { return this.bodies[P.CHEST]; }
+  get head() { return this.bodies[P.HEAD]; }
+  mass() { return this.bodies.reduce((s, b) => s + b.mass, 0); }
+
+  destroy() {
+    this.releaseAll(); this.alive = false;
+    for (const c of this.constraints) this.world.removeConstraint(c);
+    for (const b of this.bodies) this.world.removeBody(b);
+    this.bodies = []; this.constraints = [];
+  }
+  releaseAll(throwIt = false) {
+    for (let h = 0; h < 2; h++) {
+      const g = this.grabs[h]; if (!g) continue;
+      this.world.removeConstraint(g.c);
+      if (throwIt && (this.lifting || this.wasLifting) && g.body.beast) {
+        const dir = v3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+        for (const b of g.body.beast.bodies) { b.velocity.x += dir.x * 5; b.velocity.z += dir.z * 5; b.velocity.y += 4; }
+        this.match.emit({e: 'throw', id: this.player.id});
+        g.body.beast.lastHitBy = this.player;
+      }
+      this.grabs[h] = null;
+    }
+    this.lifting = false;
+  }
+  knockOut(t) { this.ko = Math.max(this.ko, t); this.stun = 0; this.releaseAll(); this.match.emit({e: 'ko', id: this.player.id}); }
+
+  onCollide(body, e) {
+    if (!this.alive) return;
+    const other = e.body, ob = other.beast;
+    const hand = body.part === P.FA_L ? 0 : body.part === P.FA_R ? 1 : -1;
+    if (hand < 0 || this.ko > 0) return;
+    // punches
+    if (ob && ob !== this && this.punchT > .08 && this.punchHand === hand && !this.punchHit) {
+      const rel = body.velocity.vsub(other.velocity).length();
+      if (rel > 2.5) {
+        this.punchHit = true;
+        const dmg = (other.part === P.HEAD ? 26 : 11) * Math.min(1.6, rel / 6);
+        ob.stun += dmg; ob.lastHitBy = this.player;
+        const dir = v3(Math.sin(this.yaw), .25, Math.cos(this.yaw));
+        other.velocity.vadd(dir.scale(Math.min(7, rel * .7)), other.velocity);
+        this.match.emit({e: 'hit', id: ob.player.id, by: this.player.id, head: other.part === P.HEAD, p: [other.position.x, other.position.y, other.position.z]});
+        if (ob.stun >= 100 && ob.ko <= 0) ob.knockOut(3.5);
+      }
+    }
+    // grabbing (beasts or the world: grab ledges to hang on!)
+    if (this.player.input.grab && !this.grabs[hand] && other !== body && !(ob === this)) {
+      const tip = hand === 0 ? HAND_TIP_L : HAND_TIP_R;
+      const wp = body.pointToWorldFrame(tip);
+      const pivotB = other.pointToLocalFrame(wp);
+      const c = new CANNON.PointToPointConstraint(body, tip, other, pivotB, 900);
+      c.collideConnected = false;
+      this.world.addConstraint(c);
+      this.grabs[hand] = {c, body: other};
+      this.match.emit({e: 'grab', id: this.player.id});
+    }
+  }
+
+  think(dt) {
+    const inp = this.player.input, B = this.bodies, pel = this.pelvis, ch = this.chest;
+    if (this.punchCd > 0) this.punchCd -= dt;
+    if (this.punchT > 0) this.punchT -= dt;
+    if (this.jumpCd > 0) this.jumpCd -= dt;
+    this.stun = Math.max(0, this.stun - 9 * dt);
+    if (this.ko > 0) { this.ko -= dt; if (this.ko <= 0) this.str = .2; else { this.str = 0; return; } }
+    this.str = Math.min(1, this.str + dt * .8);
+    const s = this.str * (1 - Math.min(.6, this.stun / 160));
+
+    // ground probe
+    const from = pel.position, to = v3(from.x, from.y - 1.15, from.z);
+    const ray = new CANNON.RaycastResult();
+    this.world.raycastClosest(from, to, {collisionFilterMask: ~this.bit, skipBackfaces: true}, ray);
+    const hit = ray.hasHit && (!ray.body.beast || ray.body.beast !== this);
+    const dist = hit ? from.y - ray.hitPointWorld.y : 9;
+    this.grounded = hit && dist < PELVIS_REST_Y + .3;
+    this.groundT = this.grounded ? .12 : this.groundT - dt;
+    const onGround = this.groundT > 0;
+
+    // movement
+    let mx = inp.mx || 0, mz = inp.mz || 0;
+    const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
+    const moving = ml > .15;
+    const grabbing = !!inp.grab;
+    if (moving && !(grabbing && (this.grabs[0] || this.grabs[1]))) {
+      const want = Math.atan2(mx, mz);
+      let d = want - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.yaw += d * Math.min(1, dt * 9);
+    }
+    const M = this.mass(), speed = grabbing ? 2.6 : 4.2;
+    const acc = (onGround ? 9 : 2.5) * s;
+    const vx = pel.velocity.x, vz = pel.velocity.z;
+    if (moving || onGround) {
+      const fx = (mx * speed - vx) * acc * M, fz = (mz * speed - vz) * acc * M;
+      pel.force.x += fx * .55; pel.force.z += fz * .55; ch.force.x += fx * .45; ch.force.z += fz * .45;
+    }
+    // hover spring: legs "hold up" the body
+    if (hit && dist < PELVIS_REST_Y + .45) {
+      const tgt = PELVIS_REST_Y - .02 + (moving ? Math.abs(Math.sin(this.phase)) * .05 : 0);
+      const f = Math.max(0, G * .9 + (tgt - dist) * 260 - pel.velocity.y * 18) * M * s;   // weight support + spring
+      pel.force.y += f * .6; ch.force.y += f * .4;
+      if (ray.body.type === CANNON.Body.KINEMATIC) {          // ride moving platforms
+        pel.force.x += (ray.body.velocity.x - vx) * 4 * M * s; pel.force.z += (ray.body.velocity.z - vz) * 4 * M * s;
+      }
+    }
+    // jump / lift
+    this.wasLifting = this.lifting || (this.liftHold > 0);
+    this.liftHold = this.lifting ? .25 : (this.liftHold || 0) - dt;    // brief grace so "let go of both" still throws
+    this.lifting = grabbing && !!inp.jump;
+    if (inp.jump && !grabbing && onGround && this.jumpCd <= 0) {
+      for (const b of B) b.velocity.y = Math.max(b.velocity.y, 0) + 4.6;
+      this.jumpCd = .45; this.groundT = 0;
+      this.match.emit({e: 'jump', id: this.player.id});
+    }
+
+    // posture
+    const qYaw = new CANNON.Quaternion(); qYaw.setFromAxisAngle(YAXIS, this.yaw);
+    const lean = new CANNON.Quaternion(); lean.setFromAxisAngle(v3(1, 0, 0), moving ? .18 : 0);
+    const qChest = qYaw.mult(lean);
+    const kU = 260 * s, dU = 26 * s;
+    drive(pel, qYaw, kU, dU); drive(ch, qChest, kU, dU); drive(this.head, qYaw, 120 * s, 12 * s);
+
+    // arms
+    if (inp.punch && !this.lastPunch && this.punchCd <= 0 && !grabbing) {
+      this.punchHand ^= 1; this.punchT = .26; this.punchCd = .34; this.punchHit = false;
+      const fa = B[this.punchHand ? P.FA_R : P.FA_L];
+      const dir = v3(Math.sin(this.yaw), .05, Math.cos(this.yaw));
+      fa.velocity.vadd(dir.scale(11), fa.velocity);
+      ch.angularVelocity.y += (this.punchHand ? 1 : -1) * 5;
+      this.match.emit({e: 'swing', id: this.player.id});
+    }
+    this.lastPunch = !!inp.punch;
+    for (let h = 0; h < 2; h++) {
+      const side = h ? -1 : 1, rest = v3(side, 0, 0);
+      let dir, k = 70, d = 8;
+      if (grabbing) { dir = this.lifting ? v3(side * .15, .95, .3) : v3(side * .15, .12, 1); k = 120; d = 10; }
+      else if (this.punchT > .08 && this.punchHand === h) { dir = v3(side * .05, .05, 1); k = 220; d = 10; }
+      else dir = v3(side * .35, -.35, .85);              // classic wobbly "arms out front" stance
+      dir.normalize();
+      const qArm = qYaw.mult(quatFromTo(rest, dir, new CANNON.Quaternion()));
+      drive(B[h ? P.UA_R : P.UA_L], qArm, k * s, d * s);
+      drive(B[h ? P.FA_R : P.FA_L], qArm, k * .8 * s, d * s);
+    }
+    // lifting / carrying grabbed beasts (forces are equal and opposite, so the grabber stays planted)
+    if (grabbing) {
+      const seen = new Set();
+      for (const g of this.grabs) if (g && g.body.beast && g.body.beast !== this && !seen.has(g.body.beast)) {
+        const vb = g.body.beast; seen.add(vb);
+        if (!this.lifting) continue;
+        const vm = vb.mass(), gb = g.body;
+        const tgt = v3(pel.position.x + Math.sin(this.yaw) * .35, pel.position.y + 1.55, pel.position.z + Math.cos(this.yaw) * .35);
+        tgt.vsub(gb.position, tmpV);
+        const strength = (vb.ko > 0 ? 1 : .45) * s;
+        const fy = vm * (G * .9 + tmpV.y * 30 - gb.velocity.y * 6) * strength;
+        const fx = vm * (tmpV.x * 20 - gb.velocity.x * 5) * strength, fz = vm * (tmpV.z * 20 - gb.velocity.z * 5) * strength;
+        for (const b of vb.bodies) { const k = b.mass / vm; b.force.x += fx * k; b.force.y += fy * k; b.force.z += fz * k; }
+        pel.force.x -= fx; pel.force.y -= Math.max(0, fy); pel.force.z -= fz;
+      }
+    } else if (this.grabs[0] || this.grabs[1]) this.releaseAll(true);
+    for (let h = 0; h < 2; h++) {                         // grabs snap if stretched too far
+      const g = this.grabs[h]; if (!g) continue;
+      const hb = B[h ? P.FA_R : P.FA_L];
+      const a = hb.pointToWorldFrame(h ? HAND_TIP_R : HAND_TIP_L), b = g.body.pointToWorldFrame(g.c.pivotB);
+      if (a.distanceTo(b) > .45 || (g.body.beast && !g.body.beast.alive)) { this.world.removeConstraint(g.c); this.grabs[h] = null; }
+    }
+
+    // legs: procedural walk cycle
+    const sp = Math.hypot(vx, vz);
+    if (onGround && sp > .4) this.phase += dt * (5 + sp * 2.2);
+    for (let h = 0; h < 2; h++) {
+      const sw = onGround ? Math.sin(this.phase + h * Math.PI) * Math.min(.75, sp * .2) : .5;
+      const th = v3(0, -Math.cos(sw), Math.sin(sw));
+      const knee = onGround ? Math.max(0, -Math.cos(this.phase + h * Math.PI)) * .6 * Math.min(1, sp / 2) : .9;
+      const sh = v3(0, -Math.cos(sw - knee), Math.sin(sw - knee));
+      drive(B[h ? P.TH_R : P.TH_L], qYaw.mult(quatFromTo(v3(0, -1, 0), th, new CANNON.Quaternion())), 140 * s, 12 * s);
+      drive(B[h ? P.SH_R : P.SH_L], qYaw.mult(quatFromTo(v3(0, -1, 0), sh, new CANNON.Quaternion())), 120 * s, 10 * s);
+    }
+  }
+}
+
+/* ----------------------------------------------------------------------------
+   Bot brain
+   -------------------------------------------------------------------------- */
+function botThink(m, bot, dt) {
+  const me = bot.beast, inp = bot.input;
+  inp.mx = 0; inp.mz = 0; inp.jump = false; inp.punch = false;
+  if (!me || !me.alive || me.ko > 0) { inp.grab = false; return; }
+  const ai = bot.ai || (bot.ai = {t: 0, target: null, grabT: 0, wobble: R(0, 6)});
+  ai.t -= dt;
+  const alive = m.players.filter(p => p !== bot && p.beast && p.beast.alive);
+  if (!ai.target || !ai.target.beast || !ai.target.beast.alive || !m.players.includes(ai.target) || ai.t <= 0) {
+    ai.target = alive.sort((a, b) => a.beast.pelvis.position.distanceTo(me.pelvis.position) - b.beast.pelvis.position.distanceTo(me.pelvis.position) + R(-2, 2))[0];
+    ai.t = R(2, 4);
+  }
+  const t = ai.target; if (!t || !t.beast || !t.beast.alive) { inp.grab = false; ai.target = null; return; }
+  const p = me.pelvis.position, tp = t.beast.pelvis.position;
+  const dx = tp.x - p.x, dz = tp.z - p.z, d = Math.hypot(dx, dz);
+  const edgeAhead = (x, z) => {
+    const r = new CANNON.RaycastResult();
+    m.world.raycastClosest(v3(x, p.y + .5, z), v3(x, p.y - 4, z), {collisionFilterMask: 1}, r);
+    return !r.hasHit;
+  };
+  if (ai.grabT > 0) {                                        // carry the victim to the edge and toss
+    ai.grabT -= dt; inp.grab = true;
+    const holding = me.grabs[0] || me.grabs[1];
+    if (holding) {
+      const cx = p.x - m.center[0], cz = p.z - m.center[1], cl = Math.hypot(cx, cz) || 1;
+      inp.mx = cx / cl; inp.mz = cz / cl; inp.jump = true;
+      if (edgeAhead(p.x + inp.mx * 1.3, p.z + inp.mz * 1.3) || ai.grabT <= 0) { inp.grab = false; ai.grabT = 0; }
+    } else { inp.mx = dx / (d || 1); inp.mz = dz / (d || 1); if (ai.grabT <= 0) inp.grab = false; }
+    return;
+  }
+  inp.grab = false;
+  if (d > 1.0) { inp.mx = dx / d; inp.mz = dz / d; }
+  else {
+    inp.mx = dx / (d || 1) * .3; inp.mz = dz / (d || 1) * .3;
+    inp.punch = Math.random() < .25;
+    if (t.beast.ko > 0 || Math.random() < .0015) ai.grabT = 6;
+  }
+  if ((inp.mx || inp.mz) && edgeAhead(p.x + inp.mx * .9, p.z + inp.mz * .9)) {
+    const far = !edgeAhead(p.x + inp.mx * 2.6, p.z + inp.mz * 2.6);
+    if (far && d > 1.8) inp.jump = me.grounded; else { inp.mx = -inp.mx * .3; inp.mz = -inp.mz * .3; }
+  }
+  if (tp.y - p.y > 1 && d < 3 && Math.random() < .05) inp.jump = true;
+  ai.wobble += dt;
+  if (Math.sin(ai.wobble * 1.7) > .97) { inp.mx = 0; inp.mz = 0; }   // occasional dopey pause
+}
+
+/* ----------------------------------------------------------------------------
+   Match: one arena, a set of players, rounds of last-beast-standing
+   -------------------------------------------------------------------------- */
+export class Match {
+  constructor({arena = 0, minPlayers = 4, maxPlayers = 8, onEvent = null} = {}) {
+    this.arenaIndex = arena; this.minPlayers = minPlayers; this.maxPlayers = maxPlayers;
+    this.onEvent = onEvent; this.players = []; this.time = 0; this.tick = 0;
+    this.state = 'waiting'; this.timer = 1.5; this.round = 0; this.winner = null;
+    this.buildWorld();
+  }
+  emit(ev) { if (this.onEvent) this.onEvent(ev); }
+  buildWorld() {
+    const w = this.world = new CANNON.World({gravity: v3(0, -G, 0)});
+    w.broadphase = new CANNON.SAPBroadphase(w);
+    w.solver.iterations = 12; w.allowSleep = false;
+    this.matBeast = new CANNON.Material('beast'); this.matGround = new CANNON.Material('ground');
+    w.addContactMaterial(new CANNON.ContactMaterial(this.matBeast, this.matGround, {friction: .5, restitution: 0}));
+    w.addContactMaterial(new CANNON.ContactMaterial(this.matBeast, this.matBeast, {friction: .4, restitution: .1}));
+    const ar = this.arena = ARENAS[this.arenaIndex % ARENAS.length];
+    this.statics = [];
+    let sx = 0, sz = 0;
+    for (const bx of ar.boxes) {
+      const b = new CANNON.Body({mass: 0, material: this.matGround, type: bx.kin ? CANNON.Body.KINEMATIC : CANNON.Body.STATIC,
+        collisionFilterGroup: 1, collisionFilterMask: -1});
+      b.addShape(new CANNON.Box(v3(...bx.h))); b.position.set(...bx.c); b.def = bx; b.home = v3(...bx.c);
+      w.addBody(b); this.statics.push(b); sx += bx.c[0]; sz += bx.c[2];
+    }
+    this.center = [sx / ar.boxes.length, sz / ar.boxes.length];
+  }
+  addPlayer({id, name, color, hat, bot = false}) {
+    const p = {id, name, color, hat, bot, input: {mx: 0, mz: 0, jump: false, punch: false, grab: false}, beast: null, wins: 0, score: 0};
+    this.players.push(p); return p;
+  }
+  removePlayer(id) {
+    const i = this.players.findIndex(p => p.id === id); if (i < 0) return;
+    const p = this.players[i]; if (p.beast) p.beast.destroy(); this.players.splice(i, 1);
+  }
+  setInput(id, inp) {
+    const p = this.players.find(q => q.id === id); if (!p) return;
+    const c = v => Math.max(-1, Math.min(1, +v || 0));
+    p.input = {mx: c(inp.mx), mz: c(inp.mz), jump: !!inp.jump, punch: !!inp.punch, grab: !!inp.grab};
+  }
+  fillBots() {
+    const humans = this.players.filter(p => !p.bot).length;
+    let bots = this.players.filter(p => p.bot);
+    const want = Math.max(0, Math.min(this.maxPlayers, this.minPlayers) - humans);
+    while (bots.length > want) { this.removePlayer(bots.pop().id); }
+    let n = 0;
+    while (bots.length < want) {
+      const k = (this.round + n++) % BOT_LOOKS.length;
+      const id = 'bot' + Math.random().toString(36).slice(2, 7);
+      bots.push(this.addPlayer({id, name: BOT_NAMES[(k + this.round) % BOT_NAMES.length], ...BOT_LOOKS[k], bot: true}));
+    }
+  }
+  startRound() {
+    for (const p of this.players) if (p.beast) { p.beast.destroy(); p.beast = null; }
+    this.world.constraints.slice().forEach(c => this.world.removeConstraint(c));
+    for (const b of this.world.bodies.slice()) if (b.beast) this.world.removeBody(b);
+    this.round++;
+    this.arenaIndex = (this.arenaIndex + (this.round > 1 ? 1 : 0)) % ARENAS.length;
+    for (const b of this.statics) this.world.removeBody(b);
+    this.buildWorld();
+    this.fillBots();
+    const sp = this.arena.spawns.slice().sort(() => Math.random() - .5);
+    this.players.forEach((p, i) => {
+      const s = sp[i % sp.length];
+      const yaw = Math.atan2(this.center[0] - s[0], this.center[1] - s[2]);
+      p.beast = new Beast(this, p, s[0] + (i >= sp.length ? .3 : 0), s[1] + .05 + (i >= sp.length ? 2 : 0), s[2], yaw);
+    });
+    this.state = 'countdown'; this.timer = 3; this.time = 0; this.winner = null;
+    this.emit({e: 'round', round: this.round, arena: this.arenaIndex});
+  }
+  step() {
+    const dt = DT; this.tick++;
+    if (this.state === 'waiting') {
+      this.timer -= dt;
+      if (this.timer <= 0 && this.players.some(p => !p.bot)) this.startRound();
+      return;
+    }
+    // moving platforms
+    for (const b of this.statics) {
+      const k = b.def.kin; if (!k) continue;
+      const t = this.time + DT, ph = (t / k.per + k.ph) * Math.PI * 2;
+      const target = b.home.clone(); const ax = ['x', 'y', 'z'][k.axis];
+      target[ax] += Math.sin(ph) * k.amp;
+      b.velocity.set(0, 0, 0); b.velocity[ax] = (target[ax] - b.position[ax]) / DT;
+    }
+    const active = this.state === 'playing';
+    for (const p of this.players) {
+      if (!p.beast || !p.beast.alive) continue;
+      if (p.bot) botThink(this, p, dt);
+      if (!active) { p.input = {...p.input, mx: 0, mz: 0, jump: false, punch: false, grab: false}; }
+      p.beast.think(dt);
+    }
+    // conveyor belts push whatever touches them
+    for (const c of this.world.contacts) {
+      const st = c.bi.def && c.bi.def.belt ? c.bi : c.bj.def && c.bj.def.belt ? c.bj : null;
+      if (!st) continue;
+      const o = st === c.bi ? c.bj : c.bi, bv = st.def.belt;
+      o.force.x += (bv[0] - o.velocity.x) * o.mass * 6; o.force.z += (bv[2] - o.velocity.z) * o.mass * 6;
+    }
+    this.world.step(dt);
+    this.time += dt;
+    // eliminations
+    for (const p of this.players) {
+      const b = p.beast; if (!b || !b.alive) continue;
+      if (b.pelvis.position.y < this.arena.killY) {
+        b.alive = false;
+        const pos = b.pelvis.position;
+        this.emit({e: 'out', id: p.id, by: b.lastHitBy ? b.lastHitBy.id : null, p: [pos.x, this.arena.liquid ? this.arena.liquid.y : pos.y, pos.z]});
+        for (const q of this.players) if (q.beast && q.beast !== b) for (let h = 0; h < 2; h++) {
+          const g = q.beast.grabs[h]; if (g && g.body.beast === b) { this.world.removeConstraint(g.c); q.beast.grabs[h] = null; }
+        }
+        b.destroy();
+      }
+    }
+    if (this.state === 'countdown') {
+      this.timer -= dt; if (this.timer <= 0) { this.state = 'playing'; this.timer = 150; this.emit({e: 'go'}); }
+    } else if (this.state === 'playing') {
+      this.timer -= dt;
+      const alive = this.players.filter(p => p.beast && p.beast.alive);
+      if (alive.length <= 1 || this.timer <= 0) {
+        this.state = 'roundover'; this.timer = 4.5;
+        this.winner = alive.length === 1 ? alive[0] : null;
+        if (this.winner) this.winner.wins++;
+        this.emit({e: 'roundEnd', winner: this.winner ? this.winner.id : null,
+          players: this.players.map(p => ({id: p.id, bot: p.bot, won: p === this.winner}))});
+      }
+    } else if (this.state === 'roundover') {
+      this.timer -= dt; if (this.timer <= 0) this.startRound();
+    }
+  }
+  snapshot() {
+    const r = v => Math.round(v * 1000) / 1000;
+    return {
+      t: Math.round(this.time * 1000), st: this.state, tm: Math.ceil(this.timer), ar: this.arenaIndex, rd: this.round,
+      w: this.winner ? this.winner.id : null,
+      k: this.statics.filter(b => b.def.kin).map(b => [r(b.position.x), r(b.position.y), r(b.position.z)]),
+      pl: this.players.map(p => {
+        const b = p.beast, out = {id: p.id, n: p.name, c: p.color, h: p.hat, bot: p.bot ? 1 : 0, wn: p.wins};
+        if (b && b.alive) {
+          out.ko = b.ko > 0 ? 1 : 0; out.g = (b.grabs[0] || b.grabs[1]) ? 1 : 0;
+          out.b = b.bodies.flatMap(x => [r(x.position.x), r(x.position.y), r(x.position.z),
+            r(x.quaternion.x), r(x.quaternion.y), r(x.quaternion.z), r(x.quaternion.w)]);
+        }
+        return out;
+      }),
+    };
+  }
+}

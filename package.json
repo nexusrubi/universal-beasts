@@ -2,18 +2,27 @@
   "name": "universal-beasts",
   "version": "1.0.0",
   "private": true,
-  "description": "Universal Beasts — a wobbly ragdoll party brawler for Android and iOS",
+  "description": "Universal Beasts \u2014 a wobbly ragdoll party brawler for Android and iOS",
   "scripts": {
-    "sync": "cap sync",
-    "android:apk": "cap sync android && cd android && ./gradlew assembleDebug",
-    "android:release": "cap sync android && cd android && ./gradlew assembleRelease"
+    "start": "node server/index.js",
+    "vendor": "sh tools/vendor.sh",
+    "sync": "cap sync"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/browser": "^9.0.2",
     "@capacitor/core": "^9.2.0",
-    "@capacitor/ios": "^9.2.0"
+    "@capacitor/ios": "^9.2.0",
+    "cannon-es": "^0.20.0",
+    "three": "^0.187.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.0"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24"
   }
 }

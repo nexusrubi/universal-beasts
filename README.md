@@ -1,48 +1,107 @@
 # Universal Beasts
 
-An original wobbly-ragdoll party brawler for **Android and iOS**. Punch, grab and hurl
-the other beasts off the arena. The last beast standing wins the round, and the first to 3 round wins is the **Universal Beast**.
+A 3D wobbly-ragdoll party brawler for **Android, iOS and the web**. Punch, grab, lift and hurl
+the other beasts off the arena. The last beast standing wins the round.
 
-**Beasts:** Mochi (long ears), Brick (horns), Pip (antenna), Gloop (fin).
-**Arenas:** Jelly Docks (bobbing raft over the sea), Sky Lifts (moving elevators), Conveyor Foundry (belts pushing you toward molten metal).
+- **3D active-ragdoll physics** (cannon-es): every beast is 11 jointed bodies held up by
+  "muscles". They wobble, stumble, get knocked out cold, can be grabbed, lifted overhead and thrown,
+  and can grab ledges to hang on.
+- **Online multiplayer:** the server runs the physics for everyone (no desyncs, no cheating),
+  and phones send inputs and draw the result. Quick Match fills rooms with bots, and private rooms
+  work with a code you share with friends.
+- **Discord login:** sign in with Discord and choose your username. Your coins, items, wins
+  and equipped look are saved on the server, on every device.
+- **Locker & shop:** colours and hats bought with coins earned online (+10 per round, +50 per win).
+- **Offline practice** vs bots, no server needed.
+- **Arenas:** Jelly Docks (piers and a bobbing raft over the sea), Sky Lifts (moving elevators
+  over a drop), Conveyor Foundry (belts pushing you toward molten metal).
+
+The beast model is `www/assets/beast.glb`, a Mixamo-rigged character supplied by the project
+owner. Make sure you have the rights to ship it in a published app.
 
 ## Controls
 
-| Action | Touch | Keyboard | Gamepad |
+| Action | Touch | Keyboard / mouse | Gamepad |
 |---|---|---|---|
-| Move | ◀ ▶ | A/D or ←/→ | Left stick / D-pad |
-| Jump | JUMP | W or ↑ | A |
-| Punch | PUNCH | F or K | X / RB |
-| Grab (hold) | GRAB | G or L | B / triggers |
-| Lift what you grabbed | hold GRAB + JUMP | grab + jump | grab + A |
-| Throw | let go of GRAB | release grab | release |
+| Move | left joystick | WASD / arrows | left stick |
+| Jump | JUMP | Space | A |
+| Punch | PUNCH | J, F or left click | X / RB |
+| Grab (hold) | GRAB | K, G, Shift or right click | B / triggers |
+| Lift | hold GRAB + JUMP | grab + Space | grab + A |
+| Throw | let go of GRAB while lifting | | |
 
-Punches to the head do more damage. Enough damage knocks a beast out cold. A knocked-out beast goes limp, so you can lift it and throw it off the edge.
+Head punches hurt more. Enough damage knocks a beast out, and a knocked-out beast is easy to lift and throw.
 
 ## Project layout
 
-- `www/index.html` is the whole game (canvas + custom verlet ragdoll physics, no dependencies)
-- `android/`, `ios/`: native Capacitor projects (landscape-only, fullscreen)
-- `.github/workflows/build-apps.yml` builds the APK and IPA in GitHub Actions
+```
+www/                 the game client (also bundled into the APK/IPA)
+  index.html         UI: menu, login, username, locker, HUD, touch controls
+  js/main.js         app shell, modes, events, sounds
+  js/render.js       three.js rendering; skins the GLB onto the ragdoll
+  js/net.js          server API, Discord login, online interpolation
+  js/input.js        touch joystick/buttons, keyboard, gamepad
+  shared/sim.js      the physics game itself (runs on server AND offline)
+  shared/items.js    shop items and prices
+  shared/rig.js      joint positions extracted from the model (tools/extract_rig.py)
+  vendor/            three.js + cannon-es browser builds (tools/vendor.sh)
+server/              Node game server: rooms, Discord OAuth, accounts (JSON file DB)
+android/ ios/        Capacitor native projects (landscape, fullscreen, deep links)
+```
 
-## Getting the APK / IPA
-
-Every push runs the **Build APK & IPA** workflow. Open the run on the repository's *Actions* tab and download:
-
-- `UniversalBeasts-android` → `UniversalBeasts.apk`, a debug-signed build that installs on any Android phone (allow "install unknown apps").
-- `UniversalBeasts-ios` → `UniversalBeasts-unsigned.ipa`. iOS only runs signed apps, so sign it before installing: use AltStore/Sideloadly with your Apple ID, or add your Apple developer certificate and provisioning profile to the workflow for TestFlight/App Store builds.
-
-Pushing a tag like `v1.0.0` also attaches both files to a GitHub Release.
-
-## Building locally
-
-Requires Node 24+.
+## 1. Run the server
 
 ```bash
 npm ci
-npx cap sync
-npx cap open android   # Android Studio → Build APK
-npx cap open ios       # Xcode (macOS) → Product → Archive
+DISCORD_CLIENT_ID=... DISCORD_CLIENT_SECRET=... PUBLIC_URL=https://your-server.example npm start
 ```
 
-To play-test in a browser, just open `www/index.html`.
+Or with Docker (any host that runs containers: Fly.io, Render, Railway, a VPS…):
+
+```bash
+docker build -t universal-beasts .
+docker run -p 8080:8080 -v beasts-data:/data \
+  -e PUBLIC_URL=https://your-server.example \
+  -e DISCORD_CLIENT_ID=... -e DISCORD_CLIENT_SECRET=... universal-beasts
+```
+
+The server needs **HTTPS** in production (phones refuse plain HTTP). Most hosts above provide it.
+Opening the server URL in a browser also lets you play the web version.
+
+| Variable | Meaning |
+|---|---|
+| `PUBLIC_URL` | the public https address of the server |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | from your Discord application |
+| `PORT` | listen port (default 8080) |
+| `DATA_DIR` | where accounts are saved (default `./data`; mount a volume in Docker) |
+
+## 2. Set up Discord login
+
+1. Go to https://discord.com/developers/applications → **New Application**.
+2. **OAuth2** → copy the **Client ID** and reset/copy the **Client Secret**.
+3. **OAuth2 → Redirects** → add `https://your-server.example/auth/discord/callback`
+   (the server prints the exact URI at startup).
+4. Start the server with those values. The game only requests the `identify` scope (username + avatar).
+
+On phones, login opens in the system browser and comes back to the app through the
+`universalbeasts://` link. On the web it returns to the page.
+
+## 3. Build the APK and IPA
+
+Every push runs **Build APK & IPA** in GitHub Actions. Before that, set the repository
+**variable** `UB_SERVER_URL` (Settings → Secrets and variables → Actions → Variables) to your
+server's https address, so the apps know where to connect.
+
+- `UniversalBeasts-android` → `UniversalBeasts.apk` (debug-signed, installs on any Android).
+- `UniversalBeasts-ios` → `UniversalBeasts-unsigned.ipa`. Sign it with AltStore/Sideloadly, or
+  add your Apple certificate and profile to the workflow for TestFlight/App Store.
+
+Pushing a tag like `v1.0.0` attaches both to a GitHub Release.
+
+## Developing
+
+```bash
+npm ci && npm start          # http://localhost:8080 — web build + server, guests can play online
+npm run vendor               # after upgrading three / cannon-es
+python3 tools/extract_rig.py www/assets/beast.glb www/shared/rig.js   # after changing the model
+```

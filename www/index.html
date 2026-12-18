@@ -5,787 +5,152 @@
 <title>Universal Beasts</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#111">
+<script src="config.js"></script>
+<script type="importmap">
+{ "imports": {
+    "three": "./vendor/three.module.js",
+    "three/addons/": "./vendor/addons/",
+    "cannon-es": "./vendor/cannon-es.js"
+} }
+</script>
 <style>
-  html,body{margin:0;height:100%;background:#111;overflow:hidden;touch-action:none;
-    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-  canvas{display:block;width:100vw;height:100vh;touch-action:none}
-  #safe{position:fixed;visibility:hidden;pointer-events:none;
-    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  :root { --pink:#ff8fb1; --ink:#1b1b2b; --panel:rgba(20,22,40,.82); --safe-t:env(safe-area-inset-top); --safe-b:env(safe-area-inset-bottom);
+          --safe-l:env(safe-area-inset-left); --safe-r:env(safe-area-inset-right); }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#111; color:#fff; touch-action:none;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-user-select:none; user-select:none; }
+  canvas#c { position:fixed; inset:0; width:100vw; height:100vh; display:block; }
+  .layer { position:fixed; inset:0; pointer-events:none; }
+  .layer > * { pointer-events:auto; }
+  .hidden { display:none !important; }
+  button { font:inherit; font-weight:800; border:0; border-radius:999px; padding:.7em 1.4em; color:#fff; cursor:pointer;
+    background:#4caf50; box-shadow:0 4px 0 rgba(0,0,0,.35); letter-spacing:.03em; }
+  button:active { transform:translateY(2px); box-shadow:0 2px 0 rgba(0,0,0,.35); }
+  button.alt { background:#5865f2; } button.ghost { background:rgba(255,255,255,.16); } button.warn { background:#e05555; }
+  button:disabled { opacity:.45; }
+  input { font:inherit; font-weight:700; padding:.65em 1em; border-radius:12px; border:2px solid rgba(255,255,255,.3);
+    background:rgba(0,0,0,.35); color:#fff; outline:none; }
+  input:focus { border-color:var(--pink); }
+
+  /* main menu */
+  #menu { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+    background:linear-gradient(180deg,rgba(10,10,30,.15),rgba(10,10,30,.6)); padding:calc(16px + var(--safe-t)) 16px calc(16px + var(--safe-b)); }
+  #title { font-size:clamp(34px,8vw,84px); font-weight:900; letter-spacing:.04em; line-height:.95; text-align:center;
+    text-shadow:0 5px 0 rgba(0,0,0,.4); }
+  #title span { display:inline-block; animation:bob 1.6s ease-in-out infinite; }
+  @keyframes bob { 50% { transform:translateY(-6px) rotate(-3deg); } }
+  #profile { display:flex; align-items:center; gap:10px; background:var(--panel); border-radius:999px; padding:6px 14px 6px 6px; }
+  #avatar { width:38px; height:38px; border-radius:50%; background:#444 center/cover; }
+  #coins { color:#ffd84d; font-weight:800; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; align-items:center; }
+  #menuNote { font-size:13px; opacity:.8; text-align:center; max-width:560px; }
+
+  /* panels */
+  .panel { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.55); }
+  .card { background:var(--panel); border-radius:22px; padding:20px; width:min(760px,94vw); max-height:88vh; overflow:auto;
+    box-shadow:0 10px 40px rgba(0,0,0,.5); }
+  .card h2 { margin:0 0 10px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:10px; margin:10px 0 16px; }
+  .item { background:rgba(255,255,255,.08); border-radius:14px; padding:10px; text-align:center; border:2px solid transparent; }
+  .item.eq { border-color:#ffd84d; }
+  .item .sw { width:46px; height:46px; border-radius:50%; margin:4px auto 6px; border:3px solid rgba(0,0,0,.3); }
+  .item .hatico { font-size:30px; height:46px; line-height:46px; }
+  .item button { padding:.35em .9em; font-size:13px; margin-top:6px; }
+  .err { color:#ff8080; min-height:1.2em; font-weight:700; }
+
+  /* in-game HUD */
+  #hud { font-weight:800; }
+  #players { position:fixed; top:calc(8px + var(--safe-t)); left:calc(8px + var(--safe-l)); display:flex; gap:6px; flex-wrap:wrap; max-width:70vw; }
+  .pchip { background:rgba(0,0,0,.45); border-radius:999px; padding:4px 10px 4px 4px; display:flex; align-items:center; gap:6px; font-size:13px; }
+  .pchip i { width:16px; height:16px; border-radius:50%; display:inline-block; }
+  .pchip.out { opacity:.35; text-decoration:line-through; }
+  .pchip b { color:#ffd84d; }
+  #topright { position:fixed; top:calc(8px + var(--safe-t)); right:calc(8px + var(--safe-r)); display:flex; gap:8px; align-items:center; }
+  #roomTag { background:rgba(0,0,0,.45); border-radius:999px; padding:6px 12px; font-size:13px; }
+  #leave { padding:.45em 1em; font-size:14px; }
+  #banner { position:fixed; left:0; right:0; top:22vh; text-align:center; font-size:clamp(28px,7vw,64px); font-weight:900;
+    text-shadow:0 4px 0 rgba(0,0,0,.45); pointer-events:none; }
+  #sub { position:fixed; left:0; right:0; top:calc(22vh + clamp(40px,9vw,80px)); text-align:center; font-size:clamp(14px,3vw,22px);
+    color:#ffe58a; text-shadow:0 2px 0 rgba(0,0,0,.45); pointer-events:none; }
+  #toast { position:fixed; left:50%; top:calc(56px + var(--safe-t)); transform:translateX(-50%); background:#ffd84d; color:#3a2a00;
+    border-radius:999px; padding:6px 16px; font-weight:900; pointer-events:none; transition:opacity .3s; }
+  .tag { position:fixed; transform:translate(-50%,-100%); font-size:13px; font-weight:800; pointer-events:none; white-space:nowrap;
+    text-shadow:0 2px 2px rgba(0,0,0,.7); }
+
+  /* touch controls */
+  #touch { position:fixed; inset:0; pointer-events:none; }
+  #joy { position:fixed; left:calc(24px + var(--safe-l)); bottom:calc(24px + var(--safe-b)); width:150px; height:150px; border-radius:50%;
+    background:rgba(255,255,255,.14); border:3px solid rgba(255,255,255,.3); pointer-events:auto; touch-action:none; }
+  #knob { position:absolute; left:50%; top:50%; width:64px; height:64px; margin:-32px 0 0 -32px; border-radius:50%; background:rgba(255,255,255,.55); }
+  .tb { position:fixed; width:78px; height:78px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:900;
+    font-size:13px; pointer-events:auto; touch-action:none; border:3px solid rgba(0,0,0,.35); opacity:.8; color:#fff; text-shadow:0 1px 2px #0008; }
+  .tb.on { opacity:1; transform:scale(.93); }
+  #bPunch { right:calc(24px + var(--safe-r)); bottom:calc(120px + var(--safe-b)); background:#ff5d5d; }
+  #bGrab  { right:calc(24px + var(--safe-r)); bottom:calc(24px + var(--safe-b)); background:#e6b800; }
+  #bJump  { right:calc(116px + var(--safe-r)); bottom:calc(44px + var(--safe-b)); background:#3fa9f5; }
+  @media (max-height:430px) { #joy { width:124px; height:124px; } .tb { width:66px; height:66px; }
+    #bPunch { bottom:calc(100px + var(--safe-b)); } #bJump { right:calc(100px + var(--safe-r)); } }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="safe"></div>
-<script>
-'use strict';
-/* =====================================================================
-   UNIVERSAL BEASTS — an original wobbly ragdoll brawler.
-   Punch, grab and hurl the other beasts off the arena. Last beast standing wins.
-   ===================================================================== */
-const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-let VW = 0, VH = 0, DPR = 1, SAFE = {t: 0, r: 0, b: 0, l: 0};
-function resize() {
-  DPR = Math.min(2, window.devicePixelRatio || 1);
-  VW = innerWidth; VH = innerHeight;
-  cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR);
-  const s = getComputedStyle(document.getElementById('safe'));
-  SAFE = {t: parseFloat(s.paddingTop) || 0, r: parseFloat(s.paddingRight) || 0,
-          b: parseFloat(s.paddingBottom) || 0, l: parseFloat(s.paddingLeft) || 0};
-  layoutTouch();
-}
-addEventListener('resize', resize);
-addEventListener('orientationchange', () => setTimeout(resize, 200));
 
-/* ------------------------------------------------------------- audio */
-let AC = null;
-function audioInit() {
-  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
-  if (AC && AC.state === 'suspended') AC.resume();
-}
-function sfx(freq, dur, type = 'square', vol = 0.12, slide = 0) {
-  if (!AC) return;
-  const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
-  o.type = type; o.frequency.setValueAtTime(freq, t);
-  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur);
-}
-function buzz(ms) { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} }
+<div id="menu" class="layer">
+  <div id="title"></div>
+  <div id="profile">
+    <div id="avatar"></div>
+    <div><div id="pname">Guest</div><div id="coins"></div></div>
+  </div>
+  <div class="row">
+    <button id="btnLogin" class="alt">Log in with Discord</button>
+    <button id="btnLogout" class="ghost hidden">Log out</button>
+  </div>
+  <div class="row">
+    <button id="btnQuick">Quick Match</button>
+    <input id="roomCode" placeholder="Room code" maxlength="8" size="9">
+    <button id="btnRoom" class="ghost">Join / Create Room</button>
+  </div>
+  <div class="row">
+    <button id="btnOffline" class="ghost">Practice vs Bots</button>
+    <button id="btnLocker" class="ghost">Locker &amp; Shop</button>
+  </div>
+  <div id="menuNote"></div>
+</div>
 
-/* ------------------------------------------------------------- input */
-const keys = {};
-addEventListener('keydown', e => {
-  keys[e.code] = true; audioInit(); usingTouch = false;
-  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
-  if (e.code === 'Enter' && G.state !== 'play') menuStart();
-  if (e.code === 'Escape' && G.state === 'play') G.paused = !G.paused;
-});
-addEventListener('keyup', e => { keys[e.code] = false; });
-const SCHEMES = [
-  {left: 'KeyA', right: 'KeyD', jump: 'KeyW', punch: 'KeyF', grab: 'KeyG'},
-  {left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp', punch: 'KeyK', grab: 'KeyL'},
-];
-function padState(i) {
-  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  const g = pads && pads[i]; if (!g) return null;
-  const b = n => g.buttons[n] && g.buttons[n].pressed, ax = g.axes[0] || 0;
-  return {move: Math.abs(ax) > 0.3 ? Math.sign(ax) : (b(14) ? -1 : b(15) ? 1 : 0),
-          jump: b(0), punch: b(2) || b(5), grab: b(1) || b(7) || b(6)};
-}
+<div id="userPanel" class="panel hidden">
+  <div class="card" style="max-width:420px">
+    <h2>Choose your username</h2>
+    <p style="opacity:.8;margin-top:0">This is the name other players see. 3–16 letters, numbers or _.</p>
+    <div class="row" style="justify-content:flex-start"><input id="unameInput" maxlength="16" autocomplete="off"><button id="unameSave">Save</button></div>
+    <div id="unameErr" class="err"></div>
+  </div>
+</div>
 
-/* Touch controls: multi-touch buttons. Left thumb: ◀ ▶. Right thumb: JUMP, PUNCH, GRAB. */
-let usingTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
-const pointers = new Map(); // pointerId -> {x,y}
-const TB = {}; // touch buttons
-function layoutTouch() {
-  const s = Math.max(62, Math.min(VW, VH) * 0.17);   // button size
-  const m = 18, bl = SAFE.l + m, br = VW - SAFE.r - m, bb = VH - SAFE.b - m;
-  TB.left  = {x: bl + s * 0.55,        y: bb - s * 0.6, r: s * 0.55, label: '◀'};
-  TB.right = {x: bl + s * 1.75,        y: bb - s * 0.6, r: s * 0.55, label: '▶'};
-  TB.punch = {x: br - s * 0.6,         y: bb - s * 1.85, r: s * 0.55, label: 'PUNCH', col: '#ff5d5d'};
-  TB.jump  = {x: br - s * 1.9,         y: bb - s * 0.85, r: s * 0.55, label: 'JUMP',  col: '#5dc1ff'};
-  TB.grab  = {x: br - s * 0.6,         y: bb - s * 0.6, r: s * 0.55, label: 'GRAB',  col: '#ffd34d'};
-}
-function touchDown(name) {
-  const b = TB[name]; if (!b) return false;
-  for (const p of pointers.values()) {
-    const dx = p.x - b.x, dy = p.y - b.y, rr = b.r * 1.08;
-    if (dx * dx + dy * dy < rr * rr) return true;
-  }
-  return false;
-}
-cv.addEventListener('pointerdown', e => {
-  audioInit(); if (e.pointerType !== 'mouse') usingTouch = true;
-  pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
-  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-  uiTap(e.clientX, e.clientY);
-  e.preventDefault();
-});
-cv.addEventListener('pointermove', e => {
-  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
-  e.preventDefault();
-});
-const ptrUp = e => { pointers.delete(e.pointerId); };
-cv.addEventListener('pointerup', ptrUp); cv.addEventListener('pointercancel', ptrUp);
-cv.addEventListener('pointerleave', ptrUp);
-document.addEventListener('contextmenu', e => e.preventDefault());
+<div id="lockerPanel" class="panel hidden">
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Locker &amp; Shop</h2><span id="lockerCoins" style="color:#ffd84d;font-weight:900"></span><button id="lockerClose" class="ghost">Done</button></div>
+    <div id="lockerNote" style="opacity:.8;font-size:14px;margin-top:6px"></div>
+    <h3>Colours</h3><div id="gridColors" class="grid"></div>
+    <h3>Hats</h3><div id="gridHats" class="grid"></div>
+    <div id="lockerErr" class="err"></div>
+  </div>
+</div>
 
-/* ------------------------------------------------------------- beasts */
-const ROSTER = [
-  {name: 'MOCHI', color: '#ff8fb1', feat: 'ears'},
-  {name: 'BRICK', color: '#ff9a3c', feat: 'horns'},
-  {name: 'PIP',   color: '#5fd3ff', feat: 'antenna'},
-  {name: 'GLOOP', color: '#8ee05a', feat: 'fin'},
-];
-function shade(hex, f) {
-  const n = parseInt(hex.slice(1), 16);
-  let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
-  if (f < 0) { r *= 1 + f; g *= 1 + f; b *= 1 + f; }
-  else { r += (255 - r) * f; g += (255 - g) * f; b += (255 - b) * f; }
-  return `rgb(${r | 0},${g | 0},${b | 0})`;
-}
-// point indices
-const HEAD = 0, CHEST = 1, PELV = 2, EL = 3, HL = 4, ER = 5, HR = 6, KL = 7, FL = 8, KR = 9, FR = 10;
-//            x    y   radius mass
-const PDEF = [[0, -50, 16, 1.2], [0, -26, 14, 2], [0, 0, 13, 2],
-              [-12, -20, 7, .6], [-16, -6, 9, .7], [12, -20, 7, .6], [16, -6, 9, .7],
-              [-7, 20, 7, .8], [-8, 40, 8, 1], [7, 20, 7, .8], [8, 40, 8, 1]];
-//            a  b  length stiffness
-const CDEF = [[0, 1, 24, 1], [1, 2, 26, 1], [1, 3, 16, 1], [3, 4, 16, 1], [1, 5, 16, 1], [5, 6, 16, 1],
-              [2, 7, 20, 1], [7, 8, 20, 1], [2, 9, 20, 1], [9, 10, 20, 1],
-              [0, 2, 50, .25], [7, 9, 14, .1], [8, 10, 16, .05]];
+<div id="hud" class="layer hidden">
+  <div id="players"></div>
+  <div id="topright"><span id="roomTag"></span><button id="leave" class="warn">Leave</button></div>
+  <div id="banner"></div><div id="sub"></div>
+  <div id="toast" style="opacity:0"></div>
+  <div id="tags"></div>
+  <div id="touch" class="hidden">
+    <div id="joy"><div id="knob"></div></div>
+    <div id="bPunch" class="tb">PUNCH</div>
+    <div id="bJump" class="tb">JUMP</div>
+    <div id="bGrab" class="tb">GRAB</div>
+  </div>
+</div>
 
-function makeBeast(pl, x, y) {
-  const r = ROSTER[pl.roster];
-  const pts = PDEF.map(d => {
-    const px = x + d[0], py = y - 40 + d[1];
-    return {x: px, y: py, px, py, r: d[2], im: 1 / d[3], ground: false, plat: null};
-  });
-  return {pl, name: r.name, color: r.color, dark: shade(r.color, -0.45), light: shade(r.color, 0.35),
-    feat: r.feat, pts, face: x < 800 ? 1 : -1, ko: 0, stun: 0, str: 1, punchT: 0, punchCd: 0,
-    punchHand: 0, punchHit: false, lastPunch: false, grabbing: false, att: [null, null], lift: false,
-    gt: 0, phase: 0, out: false, ctrl: {move: 0, jump: false, punch: false, grab: false},
-    jumpCd: 0, flash: 0, ai: {target: null, retarget: 0, grabT: 0, hold: 0, mv: 0}};
-}
-
-/* ------------------------------------------------------------- arenas */
-const ARENAS = [
-  {name: 'JELLY DOCKS', sky: ['#6fc3ff', '#dff3ff'], deathY: 1000, water: 820, deco: 'docks',
-   plats: [
-     {x: 120, y: 620, w: 540, h: 40, col: '#a66a3f', pier: 1},
-     {x: 940, y: 620, w: 540, h: 40, col: '#a66a3f', pier: 1},
-     {x: 280, y: 556, w: 64, h: 64, col: '#c98b4a', crate: 1},
-     {x: 1250, y: 556, w: 64, h: 64, col: '#c98b4a', crate: 1},
-     {x: 700, y: 680, w: 200, h: 22, col: '#d9b26b', lift: {ax: 700, ay: 690, bx: 700, by: 662, per: 170}},
-   ],
-   spawns: [[300, 540], [1300, 540], [520, 620], [1080, 620]]},
-  {name: 'SKY LIFTS', sky: ['#ff8f66', '#ffe2b3'], deathY: 1100, deco: 'sky',
-   plats: [
-     {x: 580, y: 580, w: 440, h: 36, col: '#6d7b8f'},
-     {x: 250, y: 600, w: 200, h: 24, col: '#f2c14e', lift: {ax: 250, ay: 430, bx: 250, by: 720, per: 320, ph: 0}},
-     {x: 1150, y: 600, w: 200, h: 24, col: '#f2c14e', lift: {ax: 1150, ay: 430, bx: 1150, by: 720, per: 320, ph: .5}},
-     {x: 730, y: 430, w: 140, h: 20, col: '#6d7b8f'},
-   ],
-   spawns: [[650, 580], [950, 580], [350, 420], [1250, 700]]},
-  {name: 'CONVEYOR FOUNDRY', sky: ['#24182b', '#5a2f2a'], deathY: 1050, lava: 860, deco: 'foundry',
-   plats: [
-     {x: 180, y: 620, w: 580, h: 50, col: '#4a4f57', belt: -1.3},
-     {x: 760, y: 620, w: 80, h: 50, col: '#6a707a'},
-     {x: 840, y: 620, w: 580, h: 50, col: '#4a4f57', belt: 1.3},
-     {x: 360, y: 530, w: 110, h: 20, col: '#8a5a3a'},
-     {x: 1130, y: 530, w: 110, h: 20, col: '#8a5a3a'},
-   ],
-   spawns: [[500, 620], [1100, 620], [790, 620], [300, 620]]},
-];
-function cloneArena(a) {
-  const c = JSON.parse(JSON.stringify(a));
-  for (const p of c.plats) if (p.lift) { p.lift.t = 0; p.dx = 0; p.dy = 0; }
-  return c;
-}
-
-/* ------------------------------------------------------------- game state */
-const G = {state: 'menu', paused: false, cpus: 3, players: [], beasts: [], arenaIdx: 0, arena: null,
-  roundOver: 0, roundTime: 0, winner: null, banner: 0, champ: null, cam: {x: 800, y: 560, z: .8},
-  parts: [], frame: 0, demo: true};
-window.G = G;
-
-function setupPlayers(humans, cpus) {
-  G.players = [];
-  for (let i = 0; i < humans + cpus; i++) G.players.push({roster: i, human: i < humans, slot: i, wins: 0});
-}
-function startRound() {
-  G.arena = cloneArena(ARENAS[G.arenaIdx % ARENAS.length]);
-  const sp = G.arena.spawns.slice().sort(() => Math.random() - .5);
-  G.beasts = G.players.map((pl, k) => makeBeast(pl, sp[k][0], sp[k][1]));
-  G.roundOver = 0; G.roundTime = 0; G.winner = null; G.banner = 120; G.parts = [];
-}
-function startDemo() {
-  G.demo = true; G.state = 'menu'; setupPlayers(0, 4);
-  G.arenaIdx = Math.floor(Math.random() * ARENAS.length); startRound();
-}
-function menuStart() {
-  audioInit();
-  if (G.state === 'champ') { startDemo(); return; }
-  G.demo = false; G.state = 'play'; G.paused = false; G.champ = null;
-  setupPlayers(1, G.cpus);
-  G.arenaIdx = Math.floor(Math.random() * ARENAS.length); startRound();
-  sfx(440, .15, 'triangle', .1, 2);
-}
-
-/* ------------------------------------------------------------- physics helpers */
-const GRAV = .55, AIR = .985;
-function nudge(p, tx, ty, k) {
-  const dx = (tx - p.x) * k, dy = (ty - p.y) * k;
-  p.x += dx; p.y += dy; p.px += dx * .55; p.py += dy * .55;
-}
-function nudgeX(p, tx, k) { const dx = (tx - p.x) * k; p.x += dx; p.px += dx * .55; }
-function nudgeY(p, ty, k) { const dy = (ty - p.y) * k; p.y += dy; p.py += dy * .55; }
-function alive() { return G.beasts.filter(b => !b.out); }
-function groundBelow(x, y, depth = 420) {
-  for (const p of G.arena.plats) if (x > p.x && x < p.x + p.w && p.y >= y - 30 && p.y < y + depth) return p;
-  return null;
-}
-function release(b, thr) {
-  if (thr && b.grabbing) {
-    const seen = new Set();
-    for (const a of b.att) if (a && !seen.has(a.b)) {
-      seen.add(a.b);
-      for (const q of a.b.pts) {
-        q.px += b.face * (b.lift ? -7 : -2.5) ;
-        q.py += b.lift ? 6 : 1;
-      }
-    }
-  }
-  b.att = [null, null]; b.grabbing = false; b.lift = false;
-}
-
-/* ------------------------------------------------------------- control (muscles) */
-function control(b) {
-  const c = b.ctrl, p = b.pts, hd = p[HEAD], ch = p[CHEST], pel = p[PELV];
-  if (b.punchCd > 0) b.punchCd--; if (b.punchT > 0) b.punchT--;
-  if (b.jumpCd > 0) b.jumpCd--; if (b.flash > 0) b.flash--;
-  b.stun = Math.max(0, b.stun - .12);
-  if (b.ko > 0) { b.ko--; if (b.ko === 0) b.str = .25; if (b.grabbing) release(b); return; }
-  b.str = Math.min(1, b.str + .012);
-  const s = b.str * (1 - b.stun / 220), gr = b.gt > 0;
-  if (c.move && !b.grabbing) b.face = c.move;
-
-  // walking
-  const vx = pel.x - pel.px, want = c.move * (b.grabbing ? 2.2 : 3.4), acc = gr ? .18 : .06;
-  if (c.move || gr) { const dv = (want - vx) * acc * s; p[0].px -= dv; p[1].px -= dv; p[2].px -= dv; }
-
-  // jump / lift
-  b.lift = b.grabbing && c.jump;
-  if (c.jump && !b.grabbing && gr && b.jumpCd === 0) {
-    for (const q of p) q.py = q.y + 10.5;
-    b.jumpCd = 26; b.gt = 0; sfx(300, .12, 'sine', .06, 1.8);
-  }
-
-  // stay upright
-  nudge(ch, pel.x + b.face, pel.y - 26, .22 * s);
-  nudge(hd, pel.x + b.face * 3, pel.y - 50, .22 * s);
-  if (gr) {
-    const fy = Math.max(p[FL].y, p[FR].y);
-    nudgeY(pel, fy - 37, .2 * s);
-    if (c.move) b.phase += .28;
-    const sw = c.move ? Math.sin(b.phase) * 15 : 0;
-    nudgeX(p[FL], pel.x - 8 + sw + c.move * 4, .25 * s);
-    nudgeX(p[FR], pel.x + 8 - sw + c.move * 4, .25 * s);
-    nudgeX(p[KL], pel.x - 5 + b.face * 4, .08 * s);
-    nudgeX(p[KR], pel.x + 5 + b.face * 4, .08 * s);
-    if (c.move) {
-      p[FL].y -= Math.max(0, Math.cos(b.phase)) * 3 * s;
-      p[FR].y -= Math.max(0, -Math.cos(b.phase)) * 3 * s;
-    }
-  } else {
-    nudgeX(p[FL], pel.x - 8, .05 * s); nudgeX(p[FR], pel.x + 8, .05 * s);
-  }
-
-  // punch
-  if (c.punch && !b.lastPunch && b.punchCd === 0 && !b.grabbing) {
-    b.punchT = 12; b.punchCd = 17; b.punchHand ^= 1; b.punchHit = false;
-    sfx(200, .05, 'triangle', .04);
-  }
-  b.lastPunch = c.punch;
-
-  // grab
-  if (c.grab) b.grabbing = true; else if (b.grabbing) release(b, true);
-
-  // arms
-  for (let h = 0; h < 2; h++) {
-    const hi = h ? HR : HL, ei = h ? ER : EL, hand = p[hi];
-    let tx, ty, k;
-    if (b.grabbing) {
-      tx = ch.x + b.face * 30 + (h ? 3 : -3); ty = b.lift ? ch.y - 48 : ch.y - 2; k = .3;
-    } else if (b.punchT > 0 && b.punchHand === h) {
-      const ext = b.punchT > 4;
-      tx = ch.x + b.face * (ext ? 48 : 16); ty = ch.y - 6; k = ext ? .55 : .3;
-    } else {
-      tx = ch.x + b.face * (h === b.punchHand ? 10 : 17); ty = ch.y - 3 + h * 3; k = .15;
-    }
-    nudge(hand, tx, ty, k * s);
-    nudge(p[ei], (ch.x + hand.x) / 2, (ch.y + hand.y) / 2 + 4, .05 * s);
-
-    const a = b.att[h];
-    if (b.grabbing && a) {
-      const tp = a.b.pts[a.i];
-      nudge(tp, tx, ty, .12 * s);                       // grip strength
-      if (b.lift) for (const q of a.b.pts) q.y -= GRAV * (a.b.ko ? .45 : .2);
-    } else if (b.grabbing && !a) {
-      let best = null, bd = 1e9;
-      for (const o of G.beasts) {
-        if (o === b || o.out) continue;
-        o.pts.forEach((q, i) => {
-          const d = Math.hypot(q.x - hand.x, q.y - hand.y);
-          if (d < hand.r + q.r + 7 && d < bd) { bd = d; best = {b: o, i}; }
-        });
-      }
-      if (best) { b.att[h] = best; sfx(520, .05, 'sine', .05); }
-    }
-  }
-}
-
-/* ------------------------------------------------------------- AI */
-function aiThink(b) {
-  const ai = b.ai, p = b.pts, pel = p[PELV];
-  const c = {move: 0, jump: false, punch: false, grab: false};
-  if (b.ko > 0) { b.ctrl = c; return; }
-  if (!ai.target || ai.target.out || --ai.retarget <= 0) {
-    let best = null, bd = 1e9;
-    for (const o of G.beasts) if (o !== b && !o.out) {
-      const d = Math.abs(o.pts[PELV].x - pel.x) + Math.abs(o.pts[PELV].y - pel.y) + Math.random() * 300;
-      if (d < bd) { bd = d; best = o; }
-    }
-    ai.target = best; ai.retarget = 160 + Math.random() * 160;
-  }
-  const t = ai.target; if (!t) { b.ctrl = c; return; }
-  const tp = t.pts[PELV], dx = tp.x - pel.x, dy = tp.y - pel.y;
-
-  if (ai.grabT > 0) {
-    ai.grabT--; c.grab = true;
-    if (b.att[0] || b.att[1]) {
-      c.move = b.face; c.jump = Math.random() < .8;
-      if (!groundBelow(pel.x + b.face * 80, pel.y)) { ai.grabT = 0; c.grab = false; }
-    } else c.move = Math.sign(dx) || b.face;
-    if (ai.grabT <= 0) c.grab = false;
-  } else {
-    if (Math.abs(dx) > 34) c.move = Math.sign(dx);
-    if (Math.abs(dx) < 62 && Math.abs(dy) < 70) {
-      c.punch = Math.random() < .3;
-      if (t.ko > 0 || Math.random() < .008) ai.grabT = 160;
-    }
-    if (c.move && !groundBelow(pel.x + c.move * 55, pel.y)) {
-      const across = groundBelow(pel.x + c.move * 210, pel.y - 40, 300);
-      if (across && Math.sign(dx) === c.move && Math.abs(dx) > 120) c.jump = true; else c.move = 0;
-    }
-    if (dy < -70 && Math.abs(dx) < 220 && Math.random() < .06) c.jump = true;
-  }
-  // a touch of human-like hesitation
-  if (ai.hold > 0) { ai.hold--; c.move = ai.mv; } else if (Math.random() < .01) { ai.hold = 20; ai.mv = 0; }
-  b.ctrl = c;
-}
-function humanCtrl(b) {
-  let m = 0, j = false, pu = false, gr = false;
-  const schemes = G.players.filter(q => q.human).length === 1 ? SCHEMES : [SCHEMES[b.pl.slot]];
-  for (const sc of schemes) if (sc) {
-    m += (keys[sc.right] ? 1 : 0) - (keys[sc.left] ? 1 : 0);
-    j = j || !!keys[sc.jump]; pu = pu || !!keys[sc.punch]; gr = gr || !!keys[sc.grab];
-  }
-  if (b.pl.slot === 0) {
-    m += (touchDown('right') ? 1 : 0) - (touchDown('left') ? 1 : 0);
-    j = j || touchDown('jump'); pu = pu || touchDown('punch'); gr = gr || touchDown('grab');
-  }
-  const g = padState(b.pl.slot);
-  if (g) { if (g.move) m = g.move; j = j || g.jump; pu = pu || g.punch; gr = gr || g.grab; }
-  b.ctrl = {move: Math.sign(m), jump: j, punch: pu, grab: gr};
-}
-
-/* ------------------------------------------------------------- simulation step */
-function spawnParts(x, y, n, col, spd = 4) {
-  for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2, v = Math.random() * spd;
-    G.parts.push({x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2, life: 30 + Math.random() * 20, col, r: 2 + Math.random() * 3});
-  }
-}
-function collideWorld(p) {
-  for (const r of G.arena.plats) {
-    if (p.x <= r.x - p.r || p.x >= r.x + r.w + p.r || p.y <= r.y - p.r || p.y >= r.y + r.h + p.r) continue;
-    const L = p.x - (r.x - p.r), R = (r.x + r.w + p.r) - p.x, T = p.y - (r.y - p.r), B = (r.y + r.h + p.r) - p.y;
-    const m = Math.min(L, R, T, B);
-    if (m === T) {
-      p.y = r.y - p.r;
-      const belt = r.belt || 0, vx = p.x - p.px, nvx = belt + (vx - belt) * .75;
-      p.px = p.x - nvx; if (p.py < p.y) p.py = p.y;
-      p.ground = true; p.plat = r;
-    } else if (m === B) { p.y = r.y + r.h + p.r; if (p.py > p.y) p.py = p.y; }
-    else if (m === L) { p.x = r.x - p.r; }
-    else { p.x = r.x + r.w + p.r; }
-  }
-}
-function step() {
-  const A = G.arena; G.frame++;
-  // moving platforms
-  for (const pl of A.plats) if (pl.lift) {
-    const L = pl.lift; L.t++;
-    const s = .5 - .5 * Math.cos((L.t / L.per + (L.ph || 0)) * Math.PI * 2);
-    const nx = L.ax + (L.bx - L.ax) * s, ny = L.ay + (L.by - L.ay) * s;
-    pl.dx = nx - pl.x; pl.dy = ny - pl.y; pl.x = nx; pl.y = ny;
-  }
-  const al = alive();
-  for (const b of al) for (const p of b.pts) if (p.plat && p.plat.lift) {
-    p.x += p.plat.dx; p.px += p.plat.dx; p.y += p.plat.dy; p.py += p.plat.dy;
-  }
-  for (const b of al) { if (b.pl.human && !G.demo) humanCtrl(b); else aiThink(b); control(b); }
-  // integrate
-  for (const b of al) for (const p of b.pts) {
-    const vx = (p.x - p.px) * AIR, vy = (p.y - p.py) * AIR;
-    p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + GRAV; p.ground = false; p.plat = null;
-  }
-  // solve constraints
-  for (let it = 0; it < 6; it++) {
-    for (const b of al) {
-      const P = b.pts;
-      for (const [i, j, len, st] of CDEF) {
-        const a = P[i], c = P[j], dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy) || .001;
-        const diff = (d - len) / d * st / (a.im + c.im);
-        a.x += dx * diff * a.im; a.y += dy * diff * a.im; c.x -= dx * diff * c.im; c.y -= dy * diff * c.im;
-      }
-      for (let h = 0; h < 2; h++) {
-        const at = b.att[h]; if (!at) continue;
-        const a = P[h ? HR : HL], c = at.b.pts[at.i], dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy) || .001;
-        if (d > 75 || at.b.out) { b.att[h] = null; continue; }
-        const diff = .6 / (a.im + c.im);
-        a.x += dx * diff * a.im; a.y += dy * diff * a.im; c.x -= dx * diff * c.im; c.y -= dy * diff * c.im;
-      }
-      for (const p of P) collideWorld(p);
-    }
-  }
-  // beast vs beast
-  for (let i = 0; i < al.length; i++) for (let j = i + 1; j < al.length; j++) {
-    const A1 = al[i], B1 = al[j];
-    for (let a = 0; a < 11; a++) {
-      if (A1.grabbing && (a === HL || a === HR)) continue;
-      const pa = A1.pts[a];
-      for (let c = 0; c < 11; c++) {
-        if (B1.grabbing && (c === HL || c === HR)) continue;
-        const pb = B1.pts[c], dx = pb.x - pa.x, dy = pb.y - pa.y, rr = pa.r + pb.r, d2 = dx * dx + dy * dy;
-        if (d2 >= rr * rr || d2 < .01) continue;
-        const d = Math.sqrt(d2), push = (rr - d) / d / (pa.im + pb.im) * .8;
-        pa.x -= dx * push * pa.im; pa.y -= dy * push * pa.im; pb.x += dx * push * pb.im; pb.y += dy * push * pb.im;
-      }
-    }
-  }
-  // grounded state, combat, falls
-  for (const b of al) {
-    const P = b.pts;
-    if (P[FL].ground || P[FR].ground || P[KL].ground || P[KR].ground) b.gt = 6; else if (b.gt > 0) b.gt--;
-    if (b.ko === 0 && b.punchT > 4 && !b.punchHit) {
-      const hand = P[b.punchHand ? HR : HL];
-      outer: for (const o of al) {
-        if (o === b) continue;
-        for (let i = 0; i < 11; i++) {
-          const q = o.pts[i], d = Math.hypot(q.x - hand.x, q.y - hand.y);
-          if (d < hand.r + q.r + 3) {
-            const rel = Math.hypot((hand.x - hand.px) - (q.x - q.px), (hand.y - hand.py) - (q.y - q.py));
-            const dmg = (i === HEAD ? 24 : 10) * (.6 + Math.min(rel, 12) / 12 * .8);
-            o.stun += dmg; o.flash = 8; b.punchHit = true;
-            q.px = q.x - b.face * 8; q.py = q.y + 2; o.pts[CHEST].px -= b.face * 2.5;
-            spawnParts(q.x, q.y, 8, '#fff6c2', 4);
-            sfx(i === HEAD ? 120 : 160, .1, 'square', .1, .5);
-            if (b.pl.human && !G.demo) buzz(15);
-            if (o.stun >= 100 && o.ko === 0) {
-              o.ko = 220; o.stun = 0; release(o); sfx(600, .4, 'sawtooth', .08, .3);
-              if (o.pl.human && !G.demo) buzz([40, 30, 40]);
-            }
-            break outer;
-          }
-        }
-      }
-    }
-    if (P[PELV].y > A.deathY || P[HEAD].y > A.deathY + 80) {
-      b.out = true;
-      for (const o of G.beasts) for (let h = 0; h < 2; h++) if (o.att[h] && o.att[h].b === b) o.att[h] = null;
-      const sy = A.water || A.lava || A.deathY;
-      spawnParts(P[PELV].x, sy, 30, A.water ? '#bfe6ff' : A.lava ? '#ffb347' : '#ffffff', 7);
-      sfx(90, .5, 'sawtooth', .1, .4);
-      if (b.pl.human && !G.demo) buzz(120);
-    }
-  }
-  // particles
-  for (const q of G.parts) { q.x += q.vx; q.y += q.vy; q.vy += .25; q.life--; }
-  G.parts = G.parts.filter(q => q.life > 0);
-
-  // round logic
-  if (G.banner > 0) G.banner--;
-  G.roundTime++;
-  const left = alive();
-  if (!G.roundOver && (left.length <= 1 || G.roundTime > 60 * 120)) {
-    G.roundOver = 200;
-    G.winner = left.length === 1 ? left[0] : null;
-    if (G.winner) { G.winner.pl.wins++; sfx(523, .15, 'triangle', .1); setTimeout(() => sfx(784, .3, 'triangle', .1), 150); }
-  }
-  if (G.roundOver && --G.roundOver === 0) {
-    const champ = G.players.find(q => q.wins >= 3);
-    if (champ && !G.demo) { G.state = 'champ'; G.champ = champ; }
-    else { if (champ) G.players.forEach(q => q.wins = 0); G.arenaIdx++; startRound(); }
-  }
-}
-
-/* ------------------------------------------------------------- rendering */
-function rr(x, y, w, h, r) {
-  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
-}
-function drawSky(A) {
-  const g = ctx.createLinearGradient(0, 0, 0, VH);
-  g.addColorStop(0, A.sky[0]); g.addColorStop(1, A.sky[1]);
-  ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
-  const ox = -G.cam.x * .08, t = G.frame;
-  if (A.deco === 'docks') {
-    ctx.fillStyle = '#fff6b0'; ctx.beginPath(); ctx.arc(VW * .8 + ox * .3, VH * .2, 50, 0, 7); ctx.fill();
-    ctx.fillStyle = 'rgba(60,120,170,.35)';
-    for (let i = 0; i < 8; i++) { const x = ((i * 260 + ox) % (VW + 300) + VW + 300) % (VW + 300) - 150;
-      ctx.beginPath(); ctx.moveTo(x - 160, VH * .72); ctx.lineTo(x, VH * .5 - (i % 3) * 30); ctx.lineTo(x + 160, VH * .72); ctx.fill(); }
-  } else if (A.deco === 'sky') {
-    ctx.fillStyle = 'rgba(255,255,255,.7)';
-    for (let i = 0; i < 7; i++) { const x = ((i * 300 + ox + t * .3) % (VW + 400) + VW + 400) % (VW + 400) - 200, y = 60 + (i * 97) % (VH * .6);
-      ctx.beginPath(); ctx.arc(x, y, 34, 0, 7); ctx.arc(x + 36, y - 10, 42, 0, 7); ctx.arc(x + 76, y, 30, 0, 7); ctx.fill(); }
-  } else {
-    ctx.fillStyle = 'rgba(0,0,0,.35)';
-    for (let i = 0; i < 9; i++) { const x = ((i * 180 + ox) % (VW + 200) + VW + 200) % (VW + 200) - 100;
-      ctx.fillRect(x, VH * .25 + (i % 3) * 40, 60, VH); ctx.fillRect(x + 18, VH * .1, 20, VH * .2); }
-    ctx.fillStyle = 'rgba(255,140,60,.12)'; ctx.fillRect(0, VH * .6, VW, VH * .4);
-  }
-}
-function drawPlat(p) {
-  if (p.pier) {
-    ctx.fillStyle = '#6b3f22';
-    for (let x = p.x + 30; x < p.x + p.w; x += 120) ctx.fillRect(x, p.y + p.h - 4, 18, 260);
-  }
-  if (p.lift) {
-    ctx.strokeStyle = 'rgba(40,40,40,.6)'; ctx.lineWidth = 3; ctx.beginPath();
-    ctx.moveTo(p.x + 20, p.y); ctx.lineTo(p.x + 20, p.y - 1200); ctx.moveTo(p.x + p.w - 20, p.y); ctx.lineTo(p.x + p.w - 20, p.y - 1200); ctx.stroke();
-  }
-  ctx.fillStyle = 'rgba(0,0,0,.25)'; rr(p.x + 4, p.y + 6, p.w, p.h, 6); ctx.fill();
-  ctx.fillStyle = p.col; rr(p.x, p.y, p.w, p.h, 6); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(p.x + 4, p.y + 2, p.w - 8, 5);
-  if (p.crate) {
-    ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.lineWidth = 5; ctx.beginPath();
-    ctx.moveTo(p.x + 8, p.y + 8); ctx.lineTo(p.x + p.w - 8, p.y + p.h - 8); ctx.moveTo(p.x + p.w - 8, p.y + 8); ctx.lineTo(p.x + 8, p.y + p.h - 8); ctx.stroke();
-  }
-  if (p.pier) { ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 2;
-    for (let x = p.x + 45; x < p.x + p.w; x += 45) { ctx.beginPath(); ctx.moveTo(x, p.y + 6); ctx.lineTo(x, p.y + p.h); ctx.stroke(); } }
-  if (p.belt) {
-    ctx.save(); rr(p.x, p.y, p.w, p.h, 6); ctx.clip();
-    ctx.fillStyle = '#e8c547'; const off = (G.frame * p.belt) % 40;
-    for (let x = p.x - 40 + off; x < p.x + p.w + 40; x += 40) {
-      ctx.beginPath(); const d = Math.sign(p.belt) * 10;
-      ctx.moveTo(x, p.y + 14); ctx.lineTo(x + d, p.y + 24); ctx.lineTo(x, p.y + 34); ctx.lineTo(x + 6, p.y + 24); ctx.fill();
-    }
-    ctx.restore();
-  }
-}
-function drawLiquid(y, col, glow) {
-  const t = G.frame * .04;
-  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-3000, 3000);
-  for (let x = -3000; x <= 4600; x += 40) ctx.lineTo(x, y + Math.sin(x * .02 + t) * 6 + Math.sin(x * .007 - t * .6) * 5);
-  ctx.lineTo(4600, 3000); ctx.closePath(); ctx.fill();
-  if (glow) { ctx.fillStyle = glow; ctx.fillRect(-3000, y + 14, 7600, 6); }
-}
-function drawBeast(b) {
-  const p = b.pts, f = b.face;
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const seg = (a, c, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(p[a].x, p[a].y); ctx.lineTo(p[c].x, p[c].y); ctx.stroke(); };
-  const body = b.flash > 0 ? '#ffffff' : b.color, back = b.flash > 0 ? '#eeeeee' : shade(b.color, -.18);
-  const limb = (list, col) => { for (const [a, c, w] of list) seg(a, c, w + 5, b.dark); for (const [a, c, w] of list) seg(a, c, w, col); };
-  const farLegs = f > 0 ? [[PELV, KL, 13], [KL, FL, 12]] : [[PELV, KR, 13], [KR, FR, 12]];
-  const nearLegs = f > 0 ? [[PELV, KR, 13], [KR, FR, 12]] : [[PELV, KL, 13], [KL, FL, 12]];
-  const farArm = f > 0 ? [[CHEST, EL, 11], [EL, HL, 10]] : [[CHEST, ER, 11], [ER, HR, 10]];
-  const nearArm = f > 0 ? [[CHEST, ER, 11], [ER, HR, 10]] : [[CHEST, EL, 11], [EL, HL, 10]];
-  limb(farArm, back); limb(farLegs, back);
-  // torso
-  seg(CHEST, PELV, 38, b.dark); seg(CHEST, PELV, 33, body);
-  seg(HEAD, CHEST, 16, b.dark);
-  // belly patch
-  ctx.fillStyle = b.light; ctx.beginPath();
-  ctx.ellipse((p[CHEST].x + p[PELV].x) / 2 + f * 4, (p[CHEST].y + p[PELV].y) / 2 + 2, 8, 12, Math.atan2(p[PELV].y - p[CHEST].y, p[PELV].x - p[CHEST].x) + Math.PI / 2, 0, 7); ctx.fill();
-  limb(nearLegs, body);
-  // feet
-  for (const i of [FL, FR]) { ctx.fillStyle = b.dark; ctx.beginPath(); ctx.ellipse(p[i].x + f * 3, p[i].y + 2, 11, 7, 0, 0, 7); ctx.fill(); }
-  // head
-  const hd = p[HEAD], ch = p[CHEST], ang = Math.atan2(hd.y - ch.y, hd.x - ch.x) + Math.PI / 2;
-  ctx.save(); ctx.translate(hd.x, hd.y); ctx.rotate(ang);
-  ctx.fillStyle = body; ctx.strokeStyle = b.dark; ctx.lineWidth = 4;
-  if (b.feat === 'ears') {
-    for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 9, -22, 6, 15, s * .25, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ffd1df'; ctx.beginPath(); ctx.ellipse(s * 9, -22, 2.5, 9, s * .25, 0, 7); ctx.fill(); ctx.fillStyle = body; }
-  } else if (b.feat === 'horns') {
-    ctx.fillStyle = '#fff3d6';
-    for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 8, -14); ctx.quadraticCurveTo(s * 22, -22, s * 18, -32); ctx.lineTo(s * 13, -14); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-    ctx.fillStyle = body;
-  } else if (b.feat === 'antenna') {
-    ctx.beginPath(); ctx.moveTo(0, -16); ctx.lineTo(f * 6, -32); ctx.stroke();
-    ctx.fillStyle = '#fffb7a'; ctx.beginPath(); ctx.arc(f * 6, -34, 5, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = body;
-  } else {
-    ctx.beginPath(); ctx.moveTo(-6, -15); ctx.quadraticCurveTo(-f * 4, -34, f * 10, -30); ctx.quadraticCurveTo(4, -20, 8, -14); ctx.closePath(); ctx.fill(); ctx.stroke();
-  }
-  ctx.beginPath(); ctx.arc(0, 0, 18, 0, 7); ctx.fill(); ctx.stroke();
-  // face
-  const ex = f * 5;
-  if (b.ko > 0) {
-    ctx.strokeStyle = '#222'; ctx.lineWidth = 2.5;
-    for (const s of [-1, 1]) { const x = ex + s * 6; ctx.beginPath(); ctx.moveTo(x - 3, -6); ctx.lineTo(x + 3, 0); ctx.moveTo(x + 3, -6); ctx.lineTo(x - 3, 0); ctx.stroke(); }
-    ctx.beginPath(); ctx.arc(ex, 8, 3, 0, 7); ctx.stroke();
-  } else {
-    for (const s of [-1, 1]) {
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex + s * 6, -3, 4.5, 0, 7); ctx.fill();
-      ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(ex + s * 6 + f * 1.5, -3, 2.3, 0, 7); ctx.fill();
-    }
-    ctx.strokeStyle = '#222'; ctx.lineWidth = 2; ctx.beginPath();
-    if (b.stun > 50) { ctx.moveTo(ex - 4, 8); ctx.lineTo(ex - 1, 6); ctx.lineTo(ex + 2, 9); ctx.lineTo(ex + 5, 6); }
-    else ctx.arc(ex, 5, 4, .2, Math.PI - .2);
-    ctx.stroke();
-  }
-  ctx.restore();
-  limb(nearArm, body);
-  for (const i of [HL, HR]) { ctx.fillStyle = b.light; ctx.strokeStyle = b.dark; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p[i].x, p[i].y, 8, 0, 7); ctx.fill(); ctx.stroke(); }
-  // KO stars
-  if (b.ko > 0) {
-    ctx.fillStyle = '#ffe14d';
-    for (let k = 0; k < 3; k++) { const a = G.frame * .1 + k * 2.1; ctx.beginPath(); ctx.arc(hd.x + Math.cos(a) * 22, hd.y - 26 + Math.sin(a) * 6, 4, 0, 7); ctx.fill(); }
-  }
-  // tag
-  if (!G.demo) {
-    ctx.font = 'bold 14px system-ui,sans-serif'; ctx.textAlign = 'center';
-    const tag = b.pl.human ? 'YOU' : b.name;
-    ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillText(tag, hd.x + 1, hd.y - 44 + 1);
-    ctx.fillStyle = b.pl.human ? '#fff' : b.light; ctx.fillText(tag, hd.x, hd.y - 44);
-  }
-}
-function updateCam() {
-  const A = G.arena, pts = alive().map(b => b.pts[PELV]).filter(p => p.y < A.deathY - 120);
-  let tx = 800, ty = 560, tz = .7;
-  if (pts.length) {
-    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-    for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
-    tx = (x0 + x1) / 2; ty = (y0 + y1) / 2 - 30;
-    const touchPad = usingTouch && !G.demo ? 1.25 : 1;
-    tz = Math.min(VW / (x1 - x0 + 520), VH / ((y1 - y0 + 420) * touchPad), 1.5);
-  }
-  tz = Math.max(tz, Math.min(VW, VH) / 1500);
-  const c = G.cam; c.x += (tx - c.x) * .06; c.y += (ty - c.y) * .06; c.z += (tz - c.z) * .04;
-}
-function text(s, x, y, size, col = '#fff', align = 'center', stroke = true) {
-  ctx.font = `900 ${size}px system-ui,-apple-system,Segoe UI,sans-serif`; ctx.textAlign = align; ctx.textBaseline = 'middle';
-  if (stroke) { ctx.lineWidth = size / 6; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineJoin = 'round'; ctx.strokeText(s, x, y); }
-  ctx.fillStyle = col; ctx.fillText(s, x, y);
-}
-const UI = []; // tappable rects for the current frame
-function button(id, label, x, y, w, h, col, onTap) {
-  UI.push({x, y, w, h, onTap});
-  ctx.fillStyle = 'rgba(0,0,0,.3)'; rr(x + 3, y + 5, w, h, h / 2); ctx.fill();
-  ctx.fillStyle = col; rr(x, y, w, h, h / 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 3; ctx.stroke();
-  text(label, x + w / 2, y + h / 2 + 1, Math.min(h * .45, 30), '#fff');
-}
-function uiTap(x, y) {
-  for (const u of UI) if (x >= u.x && x <= u.x + u.w && y >= u.y && y <= u.y + u.h) { u.onTap(); sfx(660, .05, 'sine', .05); return; }
-}
-function drawHUD() {
-  const sz = Math.max(12, Math.min(18, VW / 50));
-  let x = SAFE.l + 14; const y = SAFE.t + 12;
-  for (const b of G.beasts) {
-    const w = sz * 7.4;
-    ctx.globalAlpha = b.out ? .45 : 1;
-    ctx.fillStyle = 'rgba(0,0,0,.4)'; rr(x, y, w, sz * 2.3, 8); ctx.fill();
-    ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(x + sz * .9, y + sz * 1.15, sz * .6, 0, 7); ctx.fill();
-    text(b.pl.human ? 'YOU' : b.name, x + sz * 1.8, y + sz * .8, sz * .8, '#fff', 'left', false);
-    for (let k = 0; k < 3; k++) {
-      ctx.fillStyle = k < b.pl.wins ? '#ffd84d' : 'rgba(255,255,255,.25)';
-      ctx.beginPath(); ctx.arc(x + sz * 2.1 + k * sz * .9, y + sz * 1.65, sz * .3, 0, 7); ctx.fill();
-    }
-    ctx.globalAlpha = 1; x += w + 8;
-  }
-  // pause button
-  const ps = 44; button('pause', 'II', VW - SAFE.r - ps - 12, SAFE.t + 10, ps, ps, 'rgba(0,0,0,.4)', () => { G.paused = !G.paused; });
-  if (G.banner > 0) {
-    ctx.globalAlpha = Math.min(1, G.banner / 30);
-    text(G.arena.name, VW / 2, VH * .3, Math.min(64, VW / 12), '#fff');
-    text('LAST BEAST STANDING WINS', VW / 2, VH * .3 + Math.min(50, VW / 16), Math.min(22, VW / 30), '#ffe58a');
-    ctx.globalAlpha = 1;
-  }
-  if (G.roundOver) {
-    const w = G.winner;
-    text(w ? (w.pl.human ? 'YOU WIN THE ROUND!' : w.name + ' WINS THE ROUND!') : 'DRAW!', VW / 2, VH * .35, Math.min(60, VW / 13), w ? w.light : '#fff');
-  }
-}
-function drawTouch() {
-  if (!usingTouch || G.paused) return;
-  for (const k of ['left', 'right', 'jump', 'punch', 'grab']) {
-    const b = TB[k], on = touchDown(k);
-    ctx.globalAlpha = on ? .75 : .42;
-    ctx.fillStyle = b.col || '#ffffff'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r * (on ? .94 : 1), 0, 7); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 3; ctx.stroke();
-    ctx.globalAlpha = on ? 1 : .85;
-    text(b.label, b.x, b.y + 1, b.label.length > 1 ? b.r * .38 : b.r * .7, b.col ? '#fff' : '#333', 'center', !!b.col);
-  }
-  ctx.globalAlpha = 1;
-}
-function drawMenu() {
-  ctx.fillStyle = 'rgba(10,10,30,.45)'; ctx.fillRect(0, 0, VW, VH);
-  const t = G.frame * .05, big = Math.min(VW / 9, VH / 5.5), cy = VH * .28;
-  const title = 'UNIVERSAL', sub = 'BEASTS';
-  ctx.save();
-  for (let i = 0; i < title.length; i++) {
-    const x = VW / 2 + (i - (title.length - 1) / 2) * big * .72, y = cy - big * .45 + Math.sin(t + i * .6) * big * .06;
-    text(title[i], x, y, big * .9, ROSTER[i % 4].color);
-  }
-  for (let i = 0; i < sub.length; i++) {
-    const x = VW / 2 + (i - (sub.length - 1) / 2) * big * .9, y = cy + big * .55 + Math.sin(t + i * .8 + 2) * big * .07;
-    text(sub[i], x, y, big * 1.1, '#fff');
-  }
-  ctx.restore();
-  if (G.state === 'champ') {
-    const c = G.champ, r = ROSTER[c.roster];
-    text(c.human ? 'YOU ARE THE UNIVERSAL BEAST!' : r.name + ' IS THE UNIVERSAL BEAST!', VW / 2, VH * .58, Math.min(44, VW / 18), r.color);
-    const bw = Math.min(320, VW * .5), bh = Math.min(70, VH * .12);
-    button('again', 'MAIN MENU', VW / 2 - bw / 2, VH * .7, bw, bh, '#4caf50', () => startDemo());
-    return;
-  }
-  const bh = Math.min(64, VH * .11), bw = Math.min(340, VW * .55), y0 = VH * .55;
-  text('OPPONENTS', VW / 2, y0, Math.min(24, VH / 22), '#ffe58a');
-  const sw = bh * 1.1;
-  for (let n = 1; n <= 3; n++) {
-    const x = VW / 2 + (n - 2) * (sw + 14) - sw / 2, sel = G.cpus === n;
-    button('cpu' + n, String(n), x, y0 + bh * .45, sw, bh * .9, sel ? '#ff7a45' : 'rgba(255,255,255,.25)', () => { G.cpus = n; });
-  }
-  button('start', 'FIGHT!', VW / 2 - bw / 2, y0 + bh * 1.65, bw, bh, '#4caf50', menuStart);
-  const help = usingTouch ? '◀ ▶ move · JUMP · PUNCH · hold GRAB (+JUMP to lift, let go to throw)'
-                          : 'A/D or ←/→ move · W/↑ jump · F/K punch · hold G/L grab (+jump to lift, release to throw)';
-  text(help, VW / 2, Math.min(VH - SAFE.b - 18, y0 + bh * 3), Math.min(16, VW / 55), 'rgba(255,255,255,.85)', 'center', true);
-}
-function drawPause() {
-  ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, 0, VW, VH);
-  text('PAUSED', VW / 2, VH * .3, Math.min(70, VW / 10));
-  const bw = Math.min(300, VW * .5), bh = Math.min(64, VH * .12);
-  button('resume', 'RESUME', VW / 2 - bw / 2, VH * .45, bw, bh, '#4caf50', () => { G.paused = false; });
-  button('quit', 'QUIT', VW / 2 - bw / 2, VH * .45 + bh * 1.4, bw, bh, '#e05555', () => { G.paused = false; startDemo(); });
-}
-function render() {
-  UI.length = 0;
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  const A = G.arena;
-  drawSky(A);
-  updateCam();
-  const c = G.cam;
-  ctx.save(); ctx.translate(VW / 2, VH / 2); ctx.scale(c.z, c.z); ctx.translate(-c.x, -c.y);
-  if (A.lava) drawLiquid(A.lava + 40, '#7a1f0f');
-  for (const p of A.plats) drawPlat(p);
-  for (const b of G.beasts) if (!b.out) drawBeast(b);
-  for (const q of G.parts) { ctx.globalAlpha = Math.min(1, q.life / 20); ctx.fillStyle = q.col; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 7); ctx.fill(); }
-  ctx.globalAlpha = 1;
-  if (A.water) { drawLiquid(A.water, 'rgba(42,123,214,.85)', 'rgba(255,255,255,.25)'); }
-  if (A.lava) { drawLiquid(A.lava, 'rgba(255,110,30,.92)', 'rgba(255,230,120,.5)'); }
-  ctx.restore();
-  if (G.state === 'play') {
-    drawHUD();
-    if (G.paused) drawPause(); else drawTouch();
-  } else drawMenu();
-}
-
-/* ------------------------------------------------------------- loop */
-let last = performance.now(), acc = 0;
-function loop(now) {
-  acc += Math.min(100, now - last); last = now;
-  while (acc >= 1000 / 60) {
-    if (!(G.state === 'play' && G.paused)) step();
-    acc -= 1000 / 60;
-  }
-  render();
-  requestAnimationFrame(loop);
-}
-document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'play') G.paused = true; });
-resize(); startDemo(); requestAnimationFrame(loop);
-</script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>
