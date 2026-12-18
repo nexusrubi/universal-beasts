@@ -1,4 +1,4 @@
-// Cosmetic items. Prices are in coins, earned by playing online (logged in with Discord).
+// Cosmetic items. Prices are in coins, earned by playing online with an account.
 export const COLORS = [
   {id: 'c_cream',     name: 'Cream',     color: '#efe4cc', price: 0},
   {id: 'c_bubblegum', name: 'Bubblegum', color: '#ff8fb1', price: 0},

@@ -4,6 +4,9 @@ import {readInput, setupTouch, isTouch, consumeLook, lookKeys, setupMouseLook, s
 import {api, serverBase, isNative, getToken, setToken, captureTokenFromUrl, onDeepLinkLogin, loginWithDiscord, Online} from './net.js';
 import {Match, DT, ARENAS, PLAY_ARENAS, DEFAULT_MODS} from '../shared/sim.js';
 import * as SFX from './sfx.js';
+import {hasSupabase, accounts} from './accounts.js';
+import {RtOnline} from './rt.js';
+const onlineOK = () => hasSupabase || !!serverBase();
 import {COLORS, HATS, SKINS, DEFAULT_OWNED, DEFAULT_EQUIPPED, SLOTS, colorOf, itemById} from '../shared/items.js';
 
 const $ = id => document.getElementById(id);
@@ -39,6 +42,7 @@ $('title').innerHTML = '<span class="t1">UNIVERSAL</span><span class="t2">' + [.
 
 /* ------------------------------------------------------------ account */
 async function refreshProfile() {
+  if (hasSupabase) { try { S.profile = await accounts.me(); } catch { S.profile = null; } renderProfile(); return; }
   if (!serverBase()) { S.profile = null; renderProfile(); return; }
   try { const c = await api.config(); S.discordEnabled = c.discord; } catch { S.discordEnabled = false; }
   if (getToken()) { try { S.profile = await api.me(); } catch { S.profile = null; } } else S.profile = null;
@@ -55,7 +59,7 @@ function renderProfile() {
   $('lookCard').innerHTML = `Your beast: <b>${(itemById(eq.skin) || {}).name || 'Plush'}</b> · <b>${(itemById(eq.color) || {}).name}</b> · <b>${(itemById(eq.hat) || {}).name}</b>`;
   show('btnLogin', !p); show('btnLogout', !!p);
 
-  const base = serverBase();
+  const base = onlineOK();
   $('btnQuick').disabled = $('btnRoom').disabled = $('btnRoomOpen').disabled = !base;
   $('menuNote').textContent = !base ? 'Online play and accounts need the game server (see README). Practice and Training work offline.' : '';
 }
@@ -72,7 +76,7 @@ function setAccMode(m) {
 }
 $('btnLogin').onclick = () => {
   audio();
-  if (!serverBase()) return info('Accounts need the game server',
+  if (!onlineOK()) return info('Accounts need the game server',
     'Accounts are saved on the Universal Beasts server, and this build has no server address yet. ' +
     'Deploy the server (see README → Run the server), set the UB_SERVER_URL variable in the GitHub repo, then rebuild the app.');
   setAccMode('login'); show('accPanel'); $('accUser').focus();
@@ -85,8 +89,9 @@ $('accGo').onclick = async () => {
   if (accMode === 'register' && p !== $('accPass2').value) { $('accErr').textContent = 'Passwords do not match'; return; }
   $('accGo').disabled = true;
   try {
-    const r = accMode === 'register' ? await api.register(u, p) : await api.login(u, p);
-    setToken(r.token); S.profile = r.profile; $('accPass').value = $('accPass2').value = '';
+    const A = hasSupabase ? accounts : api;
+    const r = accMode === 'register' ? await A.register(u, p) : await A.login(u, p);
+    if (r.token) setToken(r.token); S.profile = r.profile; $('accPass').value = $('accPass2').value = '';
     show('accPanel', false); renderProfile(); previewLook(); toast(accMode === 'register' ? `Welcome, ${u}!` : `Welcome back, ${r.profile.username}!`);
   } catch (err) { $('accErr').textContent = err.message === 'offline' ? 'Cannot reach the server' : err.message; }
   $('accGo').disabled = false;
@@ -107,7 +112,7 @@ function goFullscreen() {
 const canFull = !isNative && !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
 show('btnFull', canFull);
 $('btnFull').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else goFullscreen(); };
-$('btnLogout').onclick = async () => { try { await api.logout(); } catch {} setToken(null); S.profile = null; renderProfile(); };
+$('btnLogout').onclick = async () => { try { await (hasSupabase ? accounts : api).logout(); } catch {} setToken(null); S.profile = null; renderProfile(); };
 onDeepLinkLogin(() => refreshProfile());
 captureTokenFromUrl();
 refreshProfile();
@@ -157,9 +162,9 @@ $('lockerPanel').addEventListener('click', async e => {
   try {
     if (eqId) {
       const slot = Object.keys(SLOTS).find(k => eqId.startsWith(SLOTS[k]));
-      if (S.profile) S.profile = await api.equip({[slot]: eqId});
+      if (S.profile) S.profile = await (hasSupabase ? accounts : api).equip({[slot]: eqId});
       else { S.local.equipped[slot] = eqId; localStorage.setItem('ub_local', JSON.stringify(S.local)); }
-    } else if (buyId) S.profile = await api.buy(buyId);
+    } else if (buyId) S.profile = await (hasSupabase ? accounts : api).buy(buyId);
     renderLocker(); renderProfile(); previewLook();
   } catch (err) { $('lockerErr').textContent = err.message; }
 });
@@ -240,6 +245,22 @@ $('modReset').onclick = () => { applyMods({...DEFAULT_MODS}); renderMods(); };
 $('modRespawn').onclick = () => { if (S.match && S.match.training) S.match.resetDummies(); };
 $('modPreset').onclick = () => { applyMods({power: 8, knock: 8}); renderMods(); toast('💥 Super punch!'); };
 function startOnline(room) {
+  if (!hasSupabase) return startServerOnline(room);
+  stopGame(); S.mode = 'online'; S.meId = null;
+  const eq = equipped(), name = S.profile ? S.profile.username : 'Guest' + Math.floor(1000 + Math.random() * 9000);
+  S.online = new RtOnline({room, name, color: eq.color, hat: eq.hat, skin: eq.skin,
+    onWelcome: m => { S.meId = m.id; $('roomTag').textContent = m.private ? `Room ${m.room}` : 'Quick Match'; },
+    onHost: isHost => { $('roomTag').title = isHost ? 'You are hosting this match' : ''; },
+    onEvent: e => {
+      onGameEvent(e);
+      if (e.e === 'roundEnd' && S.profile && e.players && e.players.some(p => p.id === S.meId)) {   // coins for playing the round
+        accounts.reward(e.winner === S.meId).then(p => { const gain = p.coins - S.profile.coins; S.profile = p; if (gain > 0) toast(`+${gain} coins${e.winner === S.meId ? ' — round win!' : ''}`); }).catch(() => {});
+      }
+    },
+    onClose: () => { if (S.mode === 'online') { banner('Disconnected', 'Returning to menu…'); setTimeout(() => { if (S.mode === 'online') startDemo(); }, 2000); } }});
+  enterHud('Connecting…');
+}
+function startServerOnline(room) {
   stopGame(); S.mode = 'online'; S.meId = null;
   S.online = new Online({room, color: equipped().color, skin: equipped().skin,
     onWelcome: m => { S.meId = m.id; $('roomTag').textContent = m.private ? `Room ${m.room}` : 'Quick Match'; },
@@ -370,7 +391,7 @@ function frame(now) {
       while (acc >= DT && n++ < 6) { S.match.step(); acc -= DT; }
       S.lastSnap = S.match.snapshot(); sample = {a: S.lastSnap, b: null, alpha: 0};
     } else if (S.online) {
-      S.online.sendInput(worldInput());
+      S.online.sendInput(worldInput()); if (S.online.update) S.online.update(dt);
       sample = S.online.sample();
     }
     applyLook(dt, sample);
@@ -380,7 +401,7 @@ function frame(now) {
       const a = sample.a;
       if (a.st === 'countdown' && bannerT <= 0) banner(String(a.tm), ARENAS[a.ar].name, .2);
       if (a.st === 'waiting' && bannerT <= 0) banner('Waiting for players…', S.online && S.online.room ? `Room ${S.online.room}` : '', .2);
-      if (S.online) $('roomTag').title = `ping ${S.online.ping} ms`;
+      if (S.online && !S.online.rt) $('roomTag').title = `ping ${S.online.ping} ms`;
       updateHud(a);
     }
   }

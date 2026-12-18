@@ -66,6 +66,21 @@ server/              Node game server: rooms, Discord OAuth, accounts (JSON file
 android/ ios/        Capacitor native projects (landscape, fullscreen, deep links)
 ```
 
+## Accounts and online play on Supabase (free, no server)
+
+The app is set up to use the Supabase project in `www/supabase-config.js`:
+- **Accounts:** username + password via Supabase Auth. Coins, items and wins live in a `profiles` table that
+  players can read but only change through database functions (`buy_item`, `equip_item`, `claim_reward`).
+- **Online matches:** Supabase Realtime. The first player in a room hosts it: their phone runs the physics and
+  sends snapshots to the others. If the host leaves, the next player takes over.
+
+One-time setup in the Supabase dashboard:
+1. **SQL Editor → New query**: paste all of `supabase/schema.sql` and press **Run**.
+2. **Authentication → Sign In / Providers → Email**: turn off **Confirm email**.
+
+Trade-offs: matches can lag for everyone except the host, and coin rewards come from players' devices (limited
+to one reward every 20 seconds). The Node server below is still there if you want server-run matches instead.
+
 ## Deploy the server (so accounts and online play work)
 
 **Render (easiest, about $7/month):** sign in at render.com with GitHub, choose **New → Blueprint**, and pick

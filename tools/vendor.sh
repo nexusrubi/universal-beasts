@@ -7,3 +7,4 @@ cp $T/build/three.module.js $T/build/three.core.js www/vendor/
 cp $T/examples/jsm/loaders/GLTFLoader.js www/vendor/addons/loaders/
 cp $T/examples/jsm/utils/SkeletonUtils.js $T/examples/jsm/utils/BufferGeometryUtils.js www/vendor/addons/utils/
 cp node_modules/cannon-es/dist/cannon-es.js www/vendor/
+cp node_modules/@supabase/supabase-js/dist/umd/supabase.js www/vendor/supabase.js
