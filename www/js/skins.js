@@ -130,9 +130,30 @@ function button(x, y, r) {
   g.rotation.z += (rnd() - .5) * .6;                // sewn on a bit crooked
   return g;
 }
-export function makeFace() {
+// flat black eye: a thin glossy disc sewn flush onto the fabric, with a tiny catch-light
+const eyeMat = new THREE.MeshPhysicalMaterial({color: '#050506', roughness: .25, clearcoat: .6});
+function flatEye(x, y, r) {
+  const g = new THREE.Group(), n = normalAt(x, y);
+  const d = new THREE.Mesh(new THREE.CylinderGeometry(r, r, .006, 24), eyeMat); d.rotation.x = Math.PI / 2; d.scale.set(1, 1, 1.12); g.add(d);
+  const hl = new THREE.Mesh(new THREE.CircleGeometry(r * .22, 10), new THREE.MeshBasicMaterial({color: '#fff', transparent: true, opacity: .75}));
+  hl.position.set(r * .35, r * .38, .0035); g.add(hl);
+  g.position.copy(onFace(x, y, .001)); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+  return g;
+}
+// round bear ear: a puffy fabric disc with a slightly darker, flatter inner patch
+function ear(side, mat) {
+  const g = new THREE.Group();
+  const outer = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), mat); outer.scale.set(.088, .085, .036); g.add(outer);
+  const innerMat = mat.clone(); innerMat.color = mat.color.clone().multiplyScalar(.82);
+  const inner = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), innerMat); inner.scale.set(.055, .052, .014); inner.position.set(0, -.006, .026); g.add(inner);
+  g.position.set(side * .175, .175, -.035); g.rotation.set(-.15, side * -.35, side * -.5);
+  for (const m of [outer, inner]) m.castShadow = true;
+  return g;
+}
+export function makeFace(skinMat) {
   const g = new THREE.Group(); g.name = 'face';
-  g.add(button(-.088, .055, .036), button(.092, .05, .034));
+  g.add(flatEye(-.085, .055, .022), flatEye(.088, .052, .021));
+  if (skinMat) { const em = skinMat.clone(); em.aoMap = null; g.add(ear(-1, em), ear(1, em)); }
   // stitched nose: a soft rounded blob covered in horizontal satin stitches
   const nose = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), noseMat);
   nose.scale.set(.034, .022, .016); nose.position.copy(onFace(0, -.015, .004)); g.add(nose);
@@ -153,6 +174,6 @@ export function makeFace() {
     const p = seam[i], st = new THREE.Mesh(new THREE.BoxGeometry(.024, .004, .004), threadMat);
     st.position.copy(p).multiplyScalar(1.01); st.lookAt(p.clone().multiplyScalar(2)); st.rotateZ(Math.PI / 2 + .3); g.add(st);
   }
-  g.traverse(o => { if (o.isMesh) o.castShadow = false; });
+  g.traverse(o => { if (o.isMesh && !o.castShadow) o.castShadow = false; });
   return g;
 }

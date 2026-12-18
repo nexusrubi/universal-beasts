@@ -87,7 +87,7 @@ export class Renderer {
     const hips = bones.Hips;
     const order = []; const walk = b => { order.push(b); for (const c of b.children) if (c.isBone) walk(c); }; walk(hips);
     const hatObj = this.makeHat(hat, color); this.scene.add(hatObj);
-    if (SKIN_KIND[skin] !== 'smooth') hatObj.add(this.faceFor());   // the face rides on the head transform with the hat
+    if (SKIN_KIND[skin] !== 'smooth') hatObj.add(this.faceFor(mesh.material));   // the face rides on the head transform with the hat
     this.scene.add(obj);
     const tag = document.createElement('div'); tag.className = 'tag'; document.getElementById('tags').appendChild(tag);
     const b = {id, obj, rig, bones, order, mesh, hat: hatObj, hatId: hat, color, skin, tag, seen: true,
@@ -101,8 +101,8 @@ export class Renderer {
     b.mesh.material.dispose(); this.beasts.delete(id);
     if (this.followId === id) this.followId = null;
   }
-  faceFor() {
-    const f = makeFace(); f.position.set(0, -.2, 0);   // hat group sits .2 above the head centre
+  faceFor(mat) {
+    const f = makeFace(mat); f.position.set(0, -.2, 0);   // hat group sits .2 above the head centre
     return f;
   }
   clearBeasts() { for (const id of [...this.beasts.keys()]) this.removeBeast(id); }

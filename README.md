@@ -15,7 +15,7 @@ the other beasts off the arena. The last beast standing wins the round.
 - **Discord login:** sign in with Discord and choose your username. Your coins, items, wins
   and equipped look are saved on the server, on every device.
 - **Locker & shop:** skins, colours and hats bought with coins earned online (+10 per round, +50 per win).
-  The default **Plush** skin is fuzzy, worn fabric with sewn-on button eyes, a stitched nose and smile,
+  The default **Plush** skin is fuzzy, worn fabric with round bear ears, flat black eyes, a stitched nose and smile,
   and seams. Patchwork, Knitted and Smooth skins are also available. Every texture is painted procedurally at runtime.
 - **Offline practice** vs bots, no server needed.
 - **Arenas:** Jelly Docks (piers, a lighthouse, boats and buoys), Sky Lifts (moving elevators high
