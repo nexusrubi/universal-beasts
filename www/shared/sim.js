@@ -332,13 +332,20 @@ class Beast {
     this.climbing = !!(ledge && inp.jump);
     if (this.climbing) {
       const gp = ledge.body.pointToWorldFrame(ledge.c.pivotB);
+      if (ledge.body.aabbNeedsUpdate) ledge.body.updateAABB();
+      const top = ledge.body.aabb.upperBound.y;
+      for (const g of this.grabs) if (g && g.body === ledge.body) {  // hands slide up to the top edge to mantle over
+        const w = g.body.pointToWorldFrame(g.c.pivotB);
+        if (w.y < top - .02) { w.y = Math.min(top, w.y + dt * 2.5); g.c.pivotB.copy(g.body.pointToLocalFrame(w)); }
+      }
+      gp.y = top;
       const ty = gp.y + .75, f = M * Math.max(0, G * 1.05 + (ty - ch.position.y) * 25 - ch.velocity.y * 6) * s;
       ch.force.y += f * .65; pel.force.y += f * .35;
       ch.force.x += (gp.x - ch.position.x) * M * 8 * s; ch.force.z += (gp.z - ch.position.z) * M * 8 * s;
-      if (pel.position.y > gp.y + .25) {                       // made it: let go and step onto the ledge
+      if (ch.position.y > gp.y + .42) {                        // made it: let go and step onto the ledge
         this.releaseAll();
         const fwd = v3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
-        for (const b of B) { b.velocity.x += fwd.x * 2; b.velocity.z += fwd.z * 2; b.velocity.y = Math.max(b.velocity.y, 1.5); }
+        for (const b of B) { b.velocity.x += fwd.x * 2.4; b.velocity.z += fwd.z * 2.4; b.velocity.y = Math.max(b.velocity.y, 2.6); }
         this.match.emit({e: 'climb', id: this.player.id});
       }
     }
