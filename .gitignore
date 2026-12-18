@@ -4,3 +4,7 @@ node_modules/
 *.aab
 .DS_Store
 data/
+*.png
+!www/**/*.png
+!android/**/*.png
+!ios/**/*.png
