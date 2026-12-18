@@ -1,0 +1,8 @@
+{
+  "appId": "com.universalbeasts.game",
+  "appName": "Universal Beasts",
+  "webDir": "www",
+  "backgroundColor": "#111111",
+  "android": { "allowMixedContent": false },
+  "ios": { "contentInset": "never" }
+}
