@@ -57,9 +57,19 @@ export const ARENAS = [
      {c: [-3.6, -.3, 0], h: [2.6, .3, 2.6], col: '#a66a3f', kind: 'wood'},
      {c: [3.6, -.3, 0], h: [2.6, .3, 2.6], col: '#a66a3f', kind: 'wood'},
      {c: [-4.6, .45, -1.6], h: [.45, .45, .45], col: '#c98b4a', kind: 'crate'},
-     {c: [4.6, .45, 1.6], h: [.45, .45, .45], col: '#c98b4a', kind: 'crate'},
-     {c: [-2.4, .3, 2.1], h: [.3, .3, .3], col: '#c98b4a', kind: 'crate'},
      {c: [0, -.25, 0], h: [.9, .14, 1.3], col: '#d9b26b', kind: 'raft', kin: {axis: 1, amp: .18, per: 3.2, ph: 0}},
+     {c: [-6.05, 1.1, -2.45], h: [.09, 1.1, .09], col: '#3a3a44', kind: 'lamp'},
+     {c: [6.05, 1.1, 2.45], h: [.09, 1.1, .09], col: '#3a3a44', kind: 'lamp'},
+     {c: [-3.6, .45, -2.5], h: [2.4, .05, .05], col: '#8a6a4a', kind: 'rail'},
+     {c: [3.6, .45, -2.5], h: [2.4, .05, .05], col: '#8a6a4a', kind: 'rail'},
+     {c: [5.9, .25, -1.9], h: [.35, .25, .35], col: '#7a5a3a', kind: 'bollard'},
+   ],
+   props: [
+     {kind: 'crate', box: [.3, .3, .3], c: [4.6, .3, 1.6], m: 7},
+     {kind: 'crate', box: [.3, .3, .3], c: [-2.4, .3, 2.0], m: 7},
+     {kind: 'crate', box: [.22, .22, .22], c: [-4.6, 1.15, -1.6], m: 4},
+     {kind: 'barrel', cyl: [.26, .38], c: [2.3, .38, -1.9], m: 8},
+     {kind: 'barrel', cyl: [.26, .38], c: [-5.4, .38, 1.9], m: 8},
    ],
    spawns: [[-4, 0, .6], [4, 0, -.6], [-2.2, 0, -1.4], [2.2, 0, 1.4], [-5, 0, 1.5], [5, 0, -1.5], [-3, 0, 0], [3, 0, 0]]},
   {name: 'SKY LIFTS', killY: -9, sky: ['#ff9a6c', '#ffe4b8'],
@@ -69,6 +79,16 @@ export const ARENAS = [
      {c: [4.6, -.2, 0], h: [1.3, .2, 1.6], col: '#f2c14e', kind: 'lift', kin: {axis: 1, amp: 2.2, per: 7, ph: .5}},
      {c: [0, 1.9, -3.4], h: [1.2, .15, .7], col: '#6d7b8f', kind: 'metal'},
      {c: [0, .5, -2.6], h: [.6, .5, .25], col: '#55606f', kind: 'metal'},
+     {c: [-2.3, .9, 2.3], h: [.08, .9, .08], col: '#c0392b', kind: 'girder'},
+     {c: [2.3, .9, 2.3], h: [.08, .9, .08], col: '#c0392b', kind: 'girder'},
+     {c: [0, 1.75, 2.3], h: [2.38, .08, .08], col: '#c0392b', kind: 'girder'},
+   ],
+   props: [
+     {kind: 'crate', box: [.28, .28, .28], c: [1.4, .28, -1.4], m: 6},
+     {kind: 'crate', box: [.28, .28, .28], c: [-1.5, .28, 1.5], m: 6},
+     {kind: 'cone', cyl: [.17, .3], c: [1.6, .3, 1.2], m: 2},
+     {kind: 'cone', cyl: [.17, .3], c: [-1.7, .3, -1.1], m: 2},
+     {kind: 'cone', cyl: [.17, .3], c: [0, 2.35, -3.4], m: 2},
    ],
    spawns: [[-1.2, 0, 1], [1.2, 0, -1], [-1.2, 0, -1], [1.2, 0, 1], [-4.6, 0, 0], [4.6, 0, 0], [0, 0, 0], [0, 0, 1.8]]},
   {name: 'CONVEYOR FOUNDRY', killY: -2.5, liquid: {y: -1.8, color: '#ff6a1e', kind: 'lava'}, sky: ['#26192d', '#5a2f2a'],
@@ -78,8 +98,35 @@ export const ARENAS = [
      {c: [0, -.22, 0], h: [.4, .3, 2.4], col: '#6a707a', kind: 'metal'},
      {c: [-3.6, .25, -2.0], h: [.9, .25, .4], col: '#8a5a3a', kind: 'crate'},
      {c: [3.6, .25, 2.0], h: [.9, .25, .4], col: '#8a5a3a', kind: 'crate'},
+     {c: [0, 1.0, -2.5], h: [.35, 1.0, .1], col: '#3b3f46', kind: 'press'},
+     {c: [0, 2.05, -2.5], h: [1.8, .1, .25], col: '#e0a526', kind: 'catwalk'},
+   ],
+   props: [
+     {kind: 'barrel', cyl: [.26, .38], c: [-1.6, .38, 1.2], m: 8},
+     {kind: 'barrel', cyl: [.26, .38], c: [1.6, .38, -1.2], m: 8},
+     {kind: 'barrel', cyl: [.26, .38], c: [2.6, .38, 1.4], m: 8},
+     {kind: 'metalcrate', box: [.3, .3, .3], c: [-2.8, .3, -1.0], m: 9},
+     {kind: 'metalcrate', box: [.3, .3, .3], c: [0, .4, 1.6], m: 9},
    ],
    spawns: [[-2.5, 0, .8], [2.5, 0, -.8], [-1, 0, -1.4], [1, 0, 1.4], [-4.5, 0, 0], [4.5, 0, 0], [0, 0, 0], [-2.5, 0, -1]]},
+  {name: 'TOY ATTIC', killY: -5, sky: ['#2c2238', '#8a5c4a'],
+   boxes: [
+     {c: [-3, -.3, 0], h: [2, .3, 3], col: '#9b6a45', kind: 'floor'},
+     {c: [3, -.3, 0], h: [2, .3, 3], col: '#9b6a45', kind: 'floor'},
+     {c: [0, -.3, -2.3], h: [1, .3, .7], col: '#9b6a45', kind: 'floor'},
+     {c: [0, -.3, 2.3], h: [1, .3, .7], col: '#9b6a45', kind: 'floor'},
+     {c: [-4.55, .9, -2.6], h: [.42, .9, .36], col: '#6b4a32', kind: 'shelf'},
+     {c: [4.2, .35, -2.3], h: [.7, .35, .45], col: '#d04a4a', kind: 'toychest'},
+     {c: [3.2, .12, 2.2], h: [.6, .12, .4], col: '#3a7bd5', kind: 'books'},
+   ],
+   props: [
+     {kind: 'block', box: [.27, .27, .27], c: [-2.4, .27, 1.6], m: 5, label: 'U'},
+     {kind: 'block', box: [.27, .27, .27], c: [-2.4, .81, 1.6], m: 5, label: 'B'},
+     {kind: 'block', box: [.27, .27, .27], c: [2.6, .27, -1.0], m: 5, label: 'Z'},
+     {kind: 'block', box: [.27, .27, .27], c: [-3.6, .27, -1.8], m: 5, label: 'A'},
+     {kind: 'ball', sph: .42, c: [3.0, .42, .8], m: 4},
+   ],
+   spawns: [[-3, 0, 1.2], [3, 0, -1.2], [-3, 0, -1.2], [3, 0, 1.2], [-4.2, 0, 0], [4.2, 0, 0], [0, 0, 2.3], [0, 0, -2.3]]},
 ];
 
 /* ----------------------------------------------------------------------------
@@ -119,6 +166,7 @@ class Beast {
     this.bodies = []; this.constraints = [];
     this.yaw = yaw; this.str = 1; this.stun = 0; this.ko = 0;
     this.punchT = 0; this.punchCd = 0; this.punchHand = 0; this.punchHit = false; this.lastPunch = false;
+    this.punchHeld = 0; this.punchPow = 1; this.kickT = 0; this.kickCd = 0; this.kickHit = false; this.stagger = 0; this.climbing = false;
     this.jumpCd = 0; this.grounded = false; this.groundT = 0; this.phase = 0;
     this.grabs = [null, null]; this.lifting = false; this.alive = true; this.lastHitBy = null;
     const q0 = new CANNON.Quaternion(); q0.setFromAxisAngle(YAXIS, yaw);
@@ -168,24 +216,49 @@ class Beast {
     }
     this.lifting = false;
   }
+  startPunch(pow) {
+    const B = this.bodies;
+    this.punchHand ^= 1; this.punchT = pow > 1.2 ? .34 : .26; this.punchCd = pow > 1.2 ? .55 : .32; this.punchHit = false; this.punchPow = pow;
+    const fa = B[this.punchHand ? P.FA_R : P.FA_L], ua = B[this.punchHand ? P.UA_R : P.UA_L];
+    const dir = v3(Math.sin(this.yaw), .05, Math.cos(this.yaw));
+    fa.velocity.vadd(dir.scale(10 * Math.min(1.8, pow)), fa.velocity); ua.velocity.vadd(dir.scale(4 * pow), ua.velocity);
+    this.chest.angularVelocity.y += (this.punchHand ? 1 : -1) * 5 * Math.min(1.6, pow);
+    this.match.emit({e: pow > 1.2 ? 'haymaker' : 'swing', id: this.player.id});
+    this.punchHeld = 0;
+  }
   knockOut(t) { this.ko = Math.max(this.ko, t); this.stun = 0; this.releaseAll(); this.match.emit({e: 'ko', id: this.player.id}); }
 
+  hurt(ob, other, dmg, dir, push, kind) {
+    ob.stun += dmg; ob.lastHitBy = this.player; ob.stagger = Math.max(ob.stagger, Math.min(.8, dmg / 40));
+    other.velocity.vadd(dir.scale(push), other.velocity);
+    ob.chest.velocity.vadd(dir.scale(push * .35), ob.chest.velocity);
+    this.match.emit({e: 'hit', id: ob.player.id, by: this.player.id, head: other.part === P.HEAD, kind, dmg: Math.round(dmg),
+      p: [other.position.x, other.position.y, other.position.z]});
+    if (ob.stun >= 100 && ob.ko <= 0) ob.knockOut(3 + Math.min(2, dmg / 25));
+  }
   onCollide(body, e) {
     if (!this.alive) return;
     const other = e.body, ob = other.beast;
+    if (this.ko > 0) return;
+    // dropkick: shins hit while kicking
+    if (ob && ob !== this && this.kickT > 0 && !this.kickHit && (body.part === P.SH_L || body.part === P.SH_R)) {
+      const rel = body.velocity.vsub(other.velocity).length();
+      if (rel > 2) {
+        this.kickHit = true;
+        const dmg = (other.part === P.HEAD ? 34 : 22) * Math.min(1.5, rel / 5);
+        this.hurt(ob, other, dmg, v3(Math.sin(this.yaw), .45, Math.cos(this.yaw)), Math.min(10, rel * 1.1), 'kick');
+      }
+    }
     const hand = body.part === P.FA_L ? 0 : body.part === P.FA_R ? 1 : -1;
-    if (hand < 0 || this.ko > 0) return;
-    // punches
+    if (hand < 0) return;
+    // punches (jabs and charged haymakers)
     if (ob && ob !== this && this.punchT > .08 && this.punchHand === hand && !this.punchHit) {
       const rel = body.velocity.vsub(other.velocity).length();
       if (rel > 2.5) {
         this.punchHit = true;
-        const dmg = (other.part === P.HEAD ? 26 : 11) * Math.min(1.6, rel / 6);
-        ob.stun += dmg; ob.lastHitBy = this.player;
-        const dir = v3(Math.sin(this.yaw), .25, Math.cos(this.yaw));
-        other.velocity.vadd(dir.scale(Math.min(7, rel * .7)), other.velocity);
-        this.match.emit({e: 'hit', id: ob.player.id, by: this.player.id, head: other.part === P.HEAD, p: [other.position.x, other.position.y, other.position.z]});
-        if (ob.stun >= 100 && ob.ko <= 0) ob.knockOut(3.5);
+        const pw = this.punchPow;
+        const dmg = (other.part === P.HEAD ? 24 : 10) * Math.min(1.6, rel / 6) * pw;
+        this.hurt(ob, other, dmg, v3(Math.sin(this.yaw), .2 + .1 * pw, Math.cos(this.yaw)), Math.min(5 + 4 * pw, rel * .7 * pw), pw > 1.2 ? 'haymaker' : 'jab');
       }
     }
     // grabbing (beasts or the world: grab ledges to hang on!)
@@ -206,10 +279,13 @@ class Beast {
     if (this.punchCd > 0) this.punchCd -= dt;
     if (this.punchT > 0) this.punchT -= dt;
     if (this.jumpCd > 0) this.jumpCd -= dt;
+    if (this.kickT > 0) this.kickT -= dt;
+    if (this.kickCd > 0) this.kickCd -= dt;
+    if (this.stagger > 0) this.stagger -= dt;
     this.stun = Math.max(0, this.stun - 9 * dt);
     if (this.ko > 0) { this.ko -= dt; if (this.ko <= 0) this.str = .2; else { this.str = 0; return; } }
     this.str = Math.min(1, this.str + dt * .8);
-    const s = this.str * (1 - Math.min(.6, this.stun / 160));
+    const s = this.str * (1 - Math.min(.6, this.stun / 160)) * (this.stagger > 0 ? .45 : 1);
 
     // ground probe
     const from = pel.position, to = v3(from.x, from.y - 1.15, from.z);
@@ -250,7 +326,22 @@ class Beast {
     // jump / lift
     this.wasLifting = this.lifting || (this.liftHold > 0);
     this.liftHold = this.lifting ? .25 : (this.liftHold || 0) - dt;    // brief grace so "let go of both" still throws
-    this.lifting = grabbing && !!inp.jump;
+    this.lifting = grabbing && !!inp.jump && !(this.grabs[0] && !this.grabs[0].body.beast && this.grabs[0].body.mass === 0) && !(this.grabs[1] && !this.grabs[1].body.beast && this.grabs[1].body.mass === 0);
+    // climbing: holding a ledge (static world) + jump pulls you up and over
+    const ledge = grabbing && [this.grabs[0], this.grabs[1]].find(g => g && !g.body.beast && g.body.mass === 0);
+    this.climbing = !!(ledge && inp.jump);
+    if (this.climbing) {
+      const gp = ledge.body.pointToWorldFrame(ledge.c.pivotB);
+      const ty = gp.y + .75, f = M * Math.max(0, G * 1.05 + (ty - ch.position.y) * 25 - ch.velocity.y * 6) * s;
+      ch.force.y += f * .65; pel.force.y += f * .35;
+      ch.force.x += (gp.x - ch.position.x) * M * 8 * s; ch.force.z += (gp.z - ch.position.z) * M * 8 * s;
+      if (pel.position.y > gp.y + .25) {                       // made it: let go and step onto the ledge
+        this.releaseAll();
+        const fwd = v3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+        for (const b of B) { b.velocity.x += fwd.x * 2; b.velocity.z += fwd.z * 2; b.velocity.y = Math.max(b.velocity.y, 1.5); }
+        this.match.emit({e: 'climb', id: this.player.id});
+      }
+    }
     if (inp.jump && !grabbing && onGround && this.jumpCd <= 0) {
       for (const b of B) b.velocity.y = Math.max(b.velocity.y, 0) + 4.6;
       this.jumpCd = .45; this.groundT = 0;
@@ -264,21 +355,27 @@ class Beast {
     const kU = 260 * s, dU = 26 * s;
     drive(pel, qYaw, kU, dU); drive(ch, qChest, kU, dU); drive(this.head, qYaw, 120 * s, 12 * s);
 
-    // arms
-    if (inp.punch && !this.lastPunch && this.punchCd <= 0 && !grabbing) {
-      this.punchHand ^= 1; this.punchT = .26; this.punchCd = .34; this.punchHit = false;
-      const fa = B[this.punchHand ? P.FA_R : P.FA_L];
-      const dir = v3(Math.sin(this.yaw), .05, Math.cos(this.yaw));
-      fa.velocity.vadd(dir.scale(11), fa.velocity);
-      ch.angularVelocity.y += (this.punchHand ? 1 : -1) * 5;
-      this.match.emit({e: 'swing', id: this.player.id});
+    // attacks: tap = jab, hold = wind up a haymaker, in the air = dropkick
+    const pressed = inp.punch && !this.lastPunch;
+    if (pressed && !onGround && this.kickCd <= 0 && !grabbing) {
+      this.kickT = .45; this.kickCd = 1.1; this.kickHit = false;
+      const fwd = v3(Math.sin(this.yaw), -.1, Math.cos(this.yaw));
+      for (const i of [P.TH_L, P.SH_L, P.TH_R, P.SH_R]) B[i].velocity.vadd(fwd.scale(9), B[i].velocity);
+      this.match.emit({e: 'kick', id: this.player.id});
+    } else if (pressed && this.punchCd <= 0 && !grabbing) this.startPunch(1);
+    if (inp.punch && !grabbing && this.kickT <= 0) this.punchHeld += dt; 
+    if (!inp.punch && this.lastPunch && this.punchHeld > .3 && !grabbing) {
+      this.startPunch(1.3 + Math.min(1, (this.punchHeld - .3) / .5) * 1.1);
     }
+    if (!inp.punch) this.punchHeld = 0;
+    const charging = this.punchHeld > .3;
     this.lastPunch = !!inp.punch;
     for (let h = 0; h < 2; h++) {
       const side = h ? -1 : 1, rest = v3(side, 0, 0);
       let dir, k = 70, d = 8;
       if (grabbing) { dir = this.lifting ? v3(side * .15, .95, .3) : v3(side * .15, .12, 1); k = 120; d = 10; }
-      else if (this.punchT > .08 && this.punchHand === h) { dir = v3(side * .05, .05, 1); k = 220; d = 10; }
+      else if (this.punchT > .08 && this.punchHand === h) { dir = v3(side * .05, .05, 1); k = 220 * Math.min(1.5, this.punchPow); d = 10; }
+      else if (charging && this.punchHand !== h) { dir = v3(side * .7, .25, -.55); k = 160; d = 10; }   // wind-up: cocked back
       else dir = v3(side * .35, -.35, .85);              // classic wobbly "arms out front" stance
       dir.normalize();
       const qArm = qYaw.mult(quatFromTo(rest, dir, new CANNON.Quaternion()));
@@ -308,6 +405,13 @@ class Beast {
       if (a.distanceTo(b) > .45 || (g.body.beast && !g.body.beast.alive)) { this.world.removeConstraint(g.c); this.grabs[h] = null; }
     }
 
+    if (this.kickT > 0) {                                   // dropkick pose: both legs out front, lean back
+      const kq = qYaw.mult(quatFromTo(v3(0, -1, 0), v3(0, -.15, 1).unit(), new CANNON.Quaternion()));
+      for (const i of [P.TH_L, P.SH_L, P.TH_R, P.SH_R]) drive(B[i], kq, 220 * s, 10 * s);
+      const back = new CANNON.Quaternion(); back.setFromAxisAngle(v3(1, 0, 0), -.7);
+      drive(ch, qYaw.mult(back), 120 * s, 10 * s);
+      return;
+    }
     // legs: procedural walk cycle
     const sp = Math.hypot(vx, vz);
     if (onGround && sp > .4) this.phase += dt * (5 + sp * 2.2);
@@ -398,9 +502,20 @@ export class Match {
       w.addBody(b); this.statics.push(b); sx += bx.c[0]; sz += bx.c[2];
     }
     this.center = [sx / ar.boxes.length, sz / ar.boxes.length];
+    // loose props: crates, barrels, toys — push them, grab them, throw them
+    this.props = [];
+    for (const pd of ar.props || []) {
+      const b = new CANNON.Body({mass: pd.m, material: this.matGround, linearDamping: .05, angularDamping: .1,
+        collisionFilterGroup: 1 << 30, collisionFilterMask: -1});
+      if (pd.box) b.addShape(new CANNON.Box(v3(...pd.box)));
+      else if (pd.cyl) b.addShape(new CANNON.Cylinder(pd.cyl[0], pd.cyl[0] * (pd.kind === 'cone' ? .35 : 1), pd.cyl[1] * 2, 12));
+      else b.addShape(new CANNON.Sphere(pd.sph));
+      b.position.set(...pd.c); b.def = pd; b.home = v3(...pd.c); b.isProp = true;
+      w.addBody(b); this.props.push(b);
+    }
   }
-  addPlayer({id, name, color, hat, bot = false}) {
-    const p = {id, name, color, hat, bot, input: {mx: 0, mz: 0, jump: false, punch: false, grab: false}, beast: null, wins: 0, score: 0};
+  addPlayer({id, name, color, hat, skin = 's_plush', bot = false}) {
+    const p = {id, name, color, hat, skin, bot, input: {mx: 0, mz: 0, jump: false, punch: false, grab: false}, beast: null, wins: 0, score: 0};
     this.players.push(p); return p;
   }
   removePlayer(id) {
@@ -449,30 +564,33 @@ export class Match {
       if (this.timer <= 0 && this.players.some(p => !p.bot)) this.startRound();
       return;
     }
-    // moving platforms
-    for (const b of this.statics) {
-      const k = b.def.kin; if (!k) continue;
-      const t = this.time + DT, ph = (t / k.per + k.ph) * Math.PI * 2;
-      const target = b.home.clone(); const ax = ['x', 'y', 'z'][k.axis];
-      target[ax] += Math.sin(ph) * k.amp;
-      b.velocity.set(0, 0, 0); b.velocity[ax] = (target[ax] - b.position[ax]) / DT;
-    }
     const active = this.state === 'playing';
     for (const p of this.players) {
       if (!p.beast || !p.beast.alive) continue;
       if (p.bot) botThink(this, p, dt);
       if (!active) { p.input = {...p.input, mx: 0, mz: 0, jump: false, punch: false, grab: false}; }
-      p.beast.think(dt);
     }
-    // conveyor belts push whatever touches them
-    for (const c of this.world.contacts) {
-      const st = c.bi.def && c.bi.def.belt ? c.bi : c.bj.def && c.bj.def.belt ? c.bj : null;
-      if (!st) continue;
-      const o = st === c.bi ? c.bj : c.bi, bv = st.def.belt;
-      o.force.x += (bv[0] - o.velocity.x) * o.mass * 6; o.force.z += (bv[2] - o.velocity.z) * o.mass * 6;
+    const SUB = 2, h = dt / SUB;                       // 120 Hz physics for stable, punchy ragdolls
+    for (let sub = 0; sub < SUB; sub++) {
+      for (const b of this.statics) {                 // moving platforms
+        const k = b.def.kin; if (!k) continue;
+        const t = this.time + h, ph = (t / k.per + k.ph) * Math.PI * 2;
+        const ax = ['x', 'y', 'z'][k.axis], target = b.home[ax] + Math.sin(ph) * k.amp;
+        b.velocity.set(0, 0, 0); b.velocity[ax] = (target - b.position[ax]) / h;
+      }
+      for (const p of this.players) if (p.beast && p.beast.alive) p.beast.think(h);
+      for (const c of this.world.contacts) {          // conveyor belts push whatever touches them
+        const st = c.bi.def && c.bi.def.belt ? c.bi : c.bj.def && c.bj.def.belt ? c.bj : null;
+        if (!st) continue;
+        const o = st === c.bi ? c.bj : c.bi, bv = st.def.belt;
+        o.force.x += (bv[0] - o.velocity.x) * o.mass * 6; o.force.z += (bv[2] - o.velocity.z) * o.mass * 6;
+      }
+      this.world.step(h);
+      this.time += h;
     }
-    this.world.step(dt);
-    this.time += dt;
+    for (const b of this.props) if (b.position.y < this.arena.killY - 2) {   // fallen props respawn
+      b.position.copy(b.home); b.position.y += 2; b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); b.quaternion.set(0, 0, 0, 1);
+    }
     // eliminations
     for (const p of this.players) {
       const b = p.beast; if (!b || !b.alive) continue;
@@ -508,10 +626,12 @@ export class Match {
       t: Math.round(this.time * 1000), st: this.state, tm: Math.ceil(this.timer), ar: this.arenaIndex, rd: this.round,
       w: this.winner ? this.winner.id : null,
       k: this.statics.filter(b => b.def.kin).map(b => [r(b.position.x), r(b.position.y), r(b.position.z)]),
+      pr: this.props.map(b => [r(b.position.x), r(b.position.y), r(b.position.z), r(b.quaternion.x), r(b.quaternion.y), r(b.quaternion.z), r(b.quaternion.w)]),
       pl: this.players.map(p => {
-        const b = p.beast, out = {id: p.id, n: p.name, c: p.color, h: p.hat, bot: p.bot ? 1 : 0, wn: p.wins};
+        const b = p.beast, out = {id: p.id, n: p.name, c: p.color, h: p.hat, s: p.skin, bot: p.bot ? 1 : 0, wn: p.wins};
         if (b && b.alive) {
           out.ko = b.ko > 0 ? 1 : 0; out.g = (b.grabs[0] || b.grabs[1]) ? 1 : 0;
+          out.st = Math.round(Math.min(100, b.stun)); out.ch = b.punchHeld > .3 ? 1 : 0;
           out.b = b.bodies.flatMap(x => [r(x.position.x), r(x.position.y), r(x.position.z),
             r(x.quaternion.x), r(x.quaternion.y), r(x.quaternion.z), r(x.quaternion.w)]);
         }

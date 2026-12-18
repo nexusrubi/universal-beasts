@@ -3,18 +3,25 @@
 A 3D wobbly-ragdoll party brawler for **Android, iOS and the web**. Punch, grab, lift and hurl
 the other beasts off the arena. The last beast standing wins the round.
 
-- **3D active-ragdoll physics** (cannon-es): every beast is 11 jointed bodies held up by
-  "muscles". They wobble, stumble, get knocked out cold, can be grabbed, lifted overhead and thrown,
-  and can grab ledges to hang on.
+- **Third-person camera** behind your beast: drag the screen (touch), move the mouse (click to lock),
+  or use the right stick to look around. Movement follows the camera. Spectate other beasts when you are out.
+- **3D active-ragdoll physics** (cannon-es, 120 Hz): every beast is 11 jointed bodies held up by
+  "muscles". They wobble, stumble, get dizzy and knocked out cold. You can jab, charge up haymakers,
+  dropkick, grab, lift and throw, grab ledges and climb up. Crates, barrels, cones, toy blocks and
+  balls are loose physics props.
 - **Online multiplayer:** the server runs the physics for everyone (no desyncs, no cheating),
   and phones send inputs and draw the result. Quick Match fills rooms with bots, and private rooms
   work with a code you share with friends.
 - **Discord login:** sign in with Discord and choose your username. Your coins, items, wins
   and equipped look are saved on the server, on every device.
-- **Locker & shop:** colours and hats bought with coins earned online (+10 per round, +50 per win).
+- **Locker & shop:** skins, colours and hats bought with coins earned online (+10 per round, +50 per win).
+  The default **Plush** skin is fuzzy, worn fabric with sewn-on button eyes, a stitched nose and smile,
+  and seams. Patchwork, Knitted and Smooth skins are also available. Every texture is painted procedurally at runtime.
 - **Offline practice** vs bots, no server needed.
-- **Arenas:** Jelly Docks (piers and a bobbing raft over the sea), Sky Lifts (moving elevators
-  over a drop), Conveyor Foundry (belts pushing you toward molten metal).
+- **Arenas:** Jelly Docks (piers, a lighthouse, boats and buoys), Sky Lifts (moving elevators high
+  above a city), Conveyor Foundry (belts pushing you toward molten metal, a crucible and smokestacks),
+  Toy Attic (moonlit attic floor with a hole in the middle, a toy chest, shelves and a toy train).
+- **Settings:** camera speed, invert Y, graphics quality, volume and vibration.
 
 The beast model is `www/assets/beast.glb`, a Mixamo-rigged character supplied by the project
 owner. Make sure you have the rights to ship it in a published app.
@@ -25,9 +32,11 @@ owner. Make sure you have the rights to ship it in a published app.
 |---|---|---|---|
 | Move | left joystick | WASD / arrows | left stick |
 | Jump | JUMP | Space | A |
-| Punch | PUNCH | J, F or left click | X / RB |
+| Look | drag anywhere | mouse (click to lock), Q / E | right stick |
+| Jab / haymaker | tap / hold PUNCH | J, F or left click (tap / hold) | X / RB |
+| Dropkick | PUNCH in the air | jump, then J | jump, then X |
 | Grab (hold) | GRAB | K, G, Shift or right click | B / triggers |
-| Lift | hold GRAB + JUMP | grab + Space | grab + A |
+| Lift / climb a ledge | hold GRAB + JUMP | grab + Space | grab + A |
 | Throw | let go of GRAB while lifting | | |
 
 Head punches hurt more. Enough damage knocks a beast out, and a knocked-out beast is easy to lift and throw.

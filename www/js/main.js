@@ -1,9 +1,9 @@
 // Universal Beasts — app shell: menus, Discord login, username, locker/shop, offline & online play.
 import {Renderer} from './render.js';
-import {readInput, setupTouch, isTouch} from './input.js';
+import {readInput, setupTouch, isTouch, consumeLook, lookKeys, setupMouseLook, setupTouchLook} from './input.js';
 import {api, serverBase, isNative, getToken, setToken, captureTokenFromUrl, onDeepLinkLogin, loginWithDiscord, Online} from './net.js';
 import {Match, DT, ARENAS} from '../shared/sim.js';
-import {COLORS, HATS, DEFAULT_OWNED, DEFAULT_EQUIPPED, colorOf, itemById} from '../shared/items.js';
+import {COLORS, HATS, SKINS, DEFAULT_OWNED, DEFAULT_EQUIPPED, SLOTS, colorOf, itemById} from '../shared/items.js';
 
 const $ = id => document.getElementById(id);
 const show = (id, v = true) => $(id).classList.toggle('hidden', !v);
@@ -14,9 +14,11 @@ const S = {
   profile: null,           // server profile when logged in
   discordEnabled: false,
   local: JSON.parse(localStorage.getItem('ub_local') || 'null') || {equipped: {...DEFAULT_EQUIPPED}},
+  settings: {sens: 1, invert: 0, quality: isTouch() ? 'med' : 'high', vol: .8, vib: 1, ...JSON.parse(localStorage.getItem('ub_settings') || '{}')},
   match: null, online: null, meId: null, events: [],
 };
-const equipped = () => S.profile ? S.profile.equipped : S.local.equipped;
+S.local.equipped = {...DEFAULT_EQUIPPED, ...S.local.equipped};
+const equipped = () => ({...DEFAULT_EQUIPPED, ...(S.profile ? S.profile.equipped : S.local.equipped)});
 const owned = () => S.profile ? S.profile.owned : DEFAULT_OWNED;
 
 /* ------------------------------------------------------------ audio */
@@ -26,17 +28,18 @@ addEventListener('pointerdown', audio, {once: false}); addEventListener('keydown
 function sfx(f, dur, type = 'square', vol = .1, slide = 0, delay = 0) {
   if (!AC) return; const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
   o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f * slide), t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur);
+  g.gain.setValueAtTime(Math.max(.0011, vol * S.settings.vol), t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur);
 }
-const buzz = ms => { if (navigator.vibrate) try { navigator.vibrate(ms); } catch {} };
+const buzz = ms => { if (S.settings.vib && navigator.vibrate) try { navigator.vibrate(ms); } catch {} };
 
 /* ------------------------------------------------------------ renderer */
 const R = new Renderer($('c'));
 let ready = false;
+R.setQuality(S.settings.quality);
 R.load().then(() => { ready = true; startDemo(); }).catch(e => { $('menuNote').textContent = 'Could not load the beast model: ' + e.message; });
 
 /* ------------------------------------------------------------ title */
-$('title').innerHTML = 'UNIVERSAL<br>' + [...'BEASTS'].map((c, i) => `<span style="animation-delay:${i * .12}s;color:${COLORS[i % COLORS.length].color}">${c}</span>`).join('');
+$('title').innerHTML = 'UNIVERSAL<br>' + [...'BEASTS'].map((c, i) => `<span style="animation-delay:${i * .12}s;color:${COLORS[(i + 1) % COLORS.length].color}">${c}</span>`).join('') + '<small>WOBBLY PLUSH BRAWLERS</small>';
 
 /* ------------------------------------------------------------ account */
 async function refreshProfile() {
@@ -52,6 +55,8 @@ function renderProfile() {
   $('coins').textContent = p ? `🪙 ${p.coins} coins · ${p.wins} wins` : 'Log in to earn coins and save items';
   $('avatar').style.backgroundImage = p && p.avatar ? `url(${p.avatar})` : '';
   $('avatar').style.backgroundColor = colorOf(equipped().color);
+  const eq = equipped();
+  $('lookCard').innerHTML = `Your beast: <b>${(itemById(eq.skin) || {}).name || 'Plush'}</b> · <b>${(itemById(eq.color) || {}).name}</b> · <b>${(itemById(eq.hat) || {}).name}</b>`;
   show('btnLogin', !p); show('btnLogout', !!p);
   $('btnLogin').disabled = !S.discordEnabled;
   const base = serverBase();
@@ -80,26 +85,37 @@ $('pname').onclick = () => { if (S.profile) openUsername(); };
 
 /* ------------------------------------------------------------ locker / shop */
 const HAT_ICON = {h_none: '🚫', h_party: '🥳', h_bunny: '🐰', h_horns: '😈', h_beanie: '🧶', h_tophat: '🎩', h_propeller: '🚁', h_crown: '👑'};
+const SKIN_ICON = {s_plush: '🧸', s_smooth: '🫧', s_patch: '🪡', s_knit: '🧶'};
+const SKIN_DESC = {s_plush: 'fuzzy worn fabric', s_smooth: 'shiny vinyl', s_patch: 'sewn patches', s_knit: 'chunky knit'};
 function renderLocker() {
   const eq = equipped(), own = owned(), coins = S.profile ? S.profile.coins : 0;
   $('lockerCoins').textContent = S.profile ? `🪙 ${coins}` : '';
-  $('lockerNote').textContent = S.profile ? 'Win online rounds to earn coins (+10 per round, +50 per win).' : 'Log in with Discord to buy items and keep them on every device.';
-  const card = (it, isHat) => {
-    const has = own.includes(it.id), on = eq[isHat ? 'hat' : 'color'] === it.id;
-    const vis = isHat ? `<div class="hatico">${HAT_ICON[it.id] || '🎁'}</div>` : `<div class="sw" style="background:${it.color}"></div>`;
+  $('lockerNote').textContent = S.profile ? 'Win online rounds to earn coins (+10 per round, +50 per win).' : 'Log in with Discord to buy items and keep them on every device. Free items work as a guest.';
+  const card = (it, slot) => {
+    const has = own.includes(it.id) || (!S.profile && it.price === 0), on = eq[slot] === it.id;
+    const vis = slot === 'hat' ? `<div class="hatico">${HAT_ICON[it.id] || '🎁'}</div>`
+      : slot === 'skin' ? `<div class="hatico">${SKIN_ICON[it.id] || '🎁'}</div><div style="font-size:11px;opacity:.7">${SKIN_DESC[it.id] || ''}</div>`
+      : `<div class="sw" style="background:${it.color}"></div>`;
     const btn = on ? '<button class="ghost" disabled>Equipped</button>'
       : has ? `<button data-eq="${it.id}">Equip</button>`
       : `<button class="alt" data-buy="${it.id}" ${!S.profile || coins < it.price ? 'disabled' : ''}>🪙 ${it.price}</button>`;
     return `<div class="item ${on ? 'eq' : ''}">${vis}<div>${it.name}</div>${btn}</div>`;
   };
-  $('gridColors').innerHTML = COLORS.map(c => card(c, false)).join('');
-  $('gridHats').innerHTML = HATS.map(h => card(h, true)).join('');
+  $('gridSkins').innerHTML = SKINS.map(c => card(c, 'skin')).join('');
+  $('gridColors').innerHTML = COLORS.map(c => card(c, 'color')).join('');
+  $('gridHats').innerHTML = HATS.map(h => card(h, 'hat')).join('');
 }
 $('lockerPanel').addEventListener('click', async e => {
+  const tab = e.target.dataset.tab;
+  if (tab) {
+    for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
+    for (const p of document.querySelectorAll('[data-pane]')) p.classList.toggle('hidden', p.dataset.pane !== tab);
+    return;
+  }
   const eqId = e.target.dataset.eq, buyId = e.target.dataset.buy; $('lockerErr').textContent = '';
   try {
     if (eqId) {
-      const slot = eqId.startsWith('c_') ? 'color' : 'hat';
+      const slot = Object.keys(SLOTS).find(k => eqId.startsWith(SLOTS[k]));
       if (S.profile) S.profile = await api.equip({[slot]: eqId});
       else { S.local.equipped[slot] = eqId; localStorage.setItem('ub_local', JSON.stringify(S.local)); }
     } else if (buyId) S.profile = await api.buy(buyId);
@@ -108,31 +124,47 @@ $('lockerPanel').addEventListener('click', async e => {
 });
 $('btnLocker').onclick = () => { renderLocker(); show('lockerPanel'); previewLook(); };
 $('lockerClose').onclick = () => show('lockerPanel', false);
+
+/* ------------------------------------------------------------ settings */
+function saveSettings() { localStorage.setItem('ub_settings', JSON.stringify(S.settings)); }
+function renderSettings() {
+  const st = S.settings;
+  $('setSens').value = st.sens; $('setSensV').textContent = (+st.sens).toFixed(2);
+  $('setVol').value = st.vol; $('setVolV').textContent = Math.round(st.vol * 100) + '%';
+  for (const [id, key] of [['setInvert', 'invert'], ['setQuality', 'quality'], ['setVib', 'vib']])
+    for (const b of $(id).children) b.classList.toggle('on', String(st[key]) === b.dataset.v);
+}
+$('setSens').oninput = e => { S.settings.sens = +e.target.value; saveSettings(); renderSettings(); };
+$('setVol').oninput = e => { S.settings.vol = +e.target.value; saveSettings(); renderSettings(); };
+for (const [id, key] of [['setInvert', 'invert'], ['setQuality', 'quality'], ['setVib', 'vib']])
+  $(id).onclick = e => { const v = e.target.dataset.v; if (v == null) return; S.settings[key] = key === 'quality' ? v : +v; saveSettings(); renderSettings(); if (key === 'quality') R.setQuality(v); };
+$('btnSettings').onclick = $('hSettings').onclick = () => { if (document.exitPointerLock) document.exitPointerLock(); renderSettings(); show('settingsPanel'); };
+$('settingsClose').onclick = () => show('settingsPanel', false);
 function previewLook() {               // dress the first demo beast in your look
   if (S.mode !== 'menu' || !S.match) return;
   const p = S.match.players[0]; if (!p) return;
-  p.color = equipped().color; p.hat = equipped().hat; p.name = S.profile ? (S.profile.username || 'You') : 'You';
+  p.color = equipped().color; p.hat = equipped().hat; p.skin = equipped().skin; p.name = S.profile ? (S.profile.username || 'You') : 'You';
 }
 
 /* ------------------------------------------------------------ game modes */
 function startDemo() {                  // menu backdrop: bots brawling
   stopGame(); S.mode = 'menu';
   S.match = new Match({arena: Math.floor(Math.random() * ARENAS.length), minPlayers: 4, onEvent: () => {}});
-  const p = S.match.addPlayer({id: 'demo', name: 'You', color: equipped().color, hat: equipped().hat, bot: true});
-  S.match.startRound(); S.meId = null; void p;
+  S.match.addPlayer({id: 'demo', name: 'You', color: equipped().color, hat: equipped().hat, skin: equipped().skin, bot: true});
+  S.match.startRound(); S.meId = null; R.menuFollow = 'demo'; R.spectate = false;
   show('menu'); show('hud', false);
 }
 function startOffline() {
   stopGame(); S.mode = 'offline';
   S.match = new Match({arena: Math.floor(Math.random() * ARENAS.length), minPlayers: 4, onEvent: e => onGameEvent(e)});
   const name = S.profile ? (S.profile.username || 'You') : 'You';
-  S.match.addPlayer({id: 'me', name, color: equipped().color, hat: equipped().hat});
+  S.match.addPlayer({id: 'me', name, color: equipped().color, hat: equipped().hat, skin: equipped().skin});
   S.match.timer = .3; S.meId = 'me';
   enterHud('PRACTICE');
 }
 function startOnline(room) {
   stopGame(); S.mode = 'online'; S.meId = null;
-  S.online = new Online({room, color: equipped().color,
+  S.online = new Online({room, color: equipped().color, skin: equipped().skin,
     onWelcome: m => { S.meId = m.id; $('roomTag').textContent = m.private ? `Room ${m.room}` : 'Quick Match'; },
     onEvent: e => onGameEvent(e),
     onReward: m => { toast(`+${m.coins} coins${m.won ? ' — round win!' : ''}`); if (S.profile) { S.profile.coins = m.total; } },
@@ -140,12 +172,13 @@ function startOnline(room) {
   enterHud('Connecting…');
 }
 function enterHud(tag) {
-  show('menu', false); show('hud'); $('roomTag').textContent = tag; banner('', '');
+  show('menu', false); show('hud'); $('roomTag').textContent = tag; banner('', ''); R.menuFollow = null; R.camInit = false;
+  $('feed').innerHTML = '';
   show('touch', isTouch());
 }
 function stopGame() {
   if (S.online) { S.online.close(); S.online = null; }
-  S.match = null; R.clearBeasts();
+  S.match = null; R.clearBeasts(); if (document.exitPointerLock && document.pointerLockElement) document.exitPointerLock();
 }
 $('btnOffline').onclick = () => { audio(); if (ready) startOffline(); };
 $('btnQuick').onclick = () => { audio(); if (ready) startOnline(null); };
@@ -161,6 +194,11 @@ addEventListener('keydown', e => { if (e.code === 'Escape' && S.mode !== 'menu')
 /* ------------------------------------------------------------ events, HUD */
 let bannerT = 0;
 function banner(a, b = '', t = 2.2) { $('banner').textContent = a; $('sub').textContent = b; bannerT = t; }
+function feed(html) {
+  const d = document.createElement('div'); d.innerHTML = html; $('feed').prepend(d);
+  while ($('feed').children.length > 5) $('feed').lastChild.remove();
+  setTimeout(() => d.remove(), 6000);
+}
 let toastT = 0;
 function toast(s) { $('toast').textContent = s; $('toast').style.opacity = 1; toastT = 3; sfx(880, .12, 'triangle', .08); sfx(1320, .2, 'triangle', .08, 0, .1); }
 const nameOf = id => { const snap = currentSnap(); const p = snap && snap.pl.find(q => q.id === id); return p ? p.n : '?'; };
@@ -170,14 +208,25 @@ function onGameEvent(e) {
     case 'round': banner(ARENAS[e.arena].name, `Round ${e.round} · last beast standing wins`, 3); sfx(330, .2, 'triangle', .08); break;
     case 'go': banner('GO!', '', 1); sfx(660, .25, 'square', .08, 1.5); break;
     case 'swing': if (mine) sfx(240, .05, 'triangle', .03); break;
-    case 'hit': sfx(e.head ? 110 : 150, .1, 'square', .1, .5); R.burst(e.p, '#fff6c2', 8, 3); if (mine || e.by === S.meId) buzz(15); break;
-    case 'ko': sfx(700, .45, 'sawtooth', .06, .25); if (mine) { banner('KNOCKED OUT!', 'mash nothing — you will wake up', 1.6); buzz([40, 30, 40]); } break;
+    case 'hit': {
+      const big = e.kind === 'haymaker' || e.kind === 'kick';
+      sfx(e.head ? 110 : 150, big ? .18 : .1, 'square', big ? .14 : .1, .5); R.burst(e.p, big ? '#ffd24a' : '#fff6c2', big ? 16 : 8, big ? 5 : 3);
+      R.burst(e.p, '#f4ecdc', big ? 8 : 4, 2, .03);                 // tufts of plush stuffing
+      if (mine || e.by === S.meId) { buzz(big ? 40 : 15); if (big) R.shake = Math.max(R.shake, mine ? 1 : .5); }
+      if (big && e.by === S.meId) feed(`💥 ${e.kind === 'kick' ? 'Dropkick' : 'Haymaker'} on ${esc(nameOf(e.id))}`);
+      break;
+    }
+    case 'haymaker': if (mine) sfx(160, .25, 'sawtooth', .07, 2.2); break;
+    case 'kick': sfx(380, .18, 'triangle', .07, .5); break;
+    case 'climb': if (mine) sfx(420, .2, 'sine', .06, 1.6); break;
+    case 'ko': sfx(700, .45, 'sawtooth', .06, .25); feed(`💫 ${esc(nameOf(e.id))} is knocked out`); if (mine) { banner('KNOCKED OUT!', 'mash nothing — you will wake up', 1.6); buzz([40, 30, 40]); } break;
     case 'jump': if (mine) sfx(300, .12, 'sine', .05, 1.8); break;
     case 'grab': if (mine) sfx(520, .05, 'sine', .05); break;
     case 'throw': sfx(200, .3, 'sine', .07, 3); break;
     case 'out': {
       R.burst(e.p, '#d8f2ff', 24, 5, .09); sfx(90, .5, 'sawtooth', .08, .4);
-      if (mine) { banner('YOU\'RE OUT!', 'spectating until the next round', 2); buzz(150); }
+      feed(e.by ? `🥊 ${esc(nameOf(e.by))} ➜ ${esc(nameOf(e.id))}` : `🌊 ${esc(nameOf(e.id))} fell out`);
+      if (mine) { banner('YOU\'RE OUT!', 'tap to watch other beasts', 2); buzz(150); }
       else if (e.by && e.by === S.meId) { banner(`You eliminated ${nameOf(e.id)}!`, '', 1.5); }
       break;
     }
@@ -199,6 +248,35 @@ function currentSnap() {
   return S.lastSnap || null;
 }
 
+/* ------------------------------------------------------------ camera + HUD */
+function worldInput() {
+  const i = readInput(), [x, z] = R.toWorld(i.mx, i.mz);
+  return {...i, mx: x, mz: z};
+}
+const meAlive = sample => !!(sample && S.meId && sample.a.pl.some(p => p.id === S.meId && p.b));
+function applyLook(dt, sample) {
+  const l = consumeLook(), playing = S.mode !== 'menu';
+  if (!playing) return;
+  const k = .0042 * S.settings.sens, inv = S.settings.invert ? -1 : 1;
+  R.orbit(l.dx * k + lookKeys() * dt * 2.2 * S.settings.sens, l.dy * k * inv);
+  R.spectate = !meAlive(sample);
+  if (R.spectate && l.taps) R.specIdx = (R.specIdx || 0) + l.taps;
+}
+function updateHud(a) {
+  const alive = a.pl.filter(p => p.b).length;
+  $('hTimer').textContent = a.st === 'playing' ? `⏱ ${Math.floor(a.tm / 60)}:${String(Math.floor(a.tm % 60)).padStart(2, '0')}` : a.st === 'countdown' ? 'GET READY' : '—';
+  $('hAlive').textContent = `🐾 ${alive} left`;
+  const me = a.pl.find(p => p.id === S.meId);
+  const st = me && me.b ? (me.ko ? 100 : me.st || 0) : 0;
+  $('dizzyFill').style.width = st + '%';
+  $('statusTxt').textContent = me && me.b ? (me.ko ? '💫 KNOCKED OUT' : st > 60 ? '😵 DIZZY — get away!' : me.ch ? '👊 CHARGING…' : me.g ? '✋ holding on' : '') : '';
+  show('status', !!(me && me.b));
+  $('bPunch').classList.toggle('charging', !!(me && me.ch));
+  const spec = R.spectate && R.followId && R.followId !== S.meId;
+  show('spec', !!spec); if (spec) $('spec').textContent = `👀 watching ${nameOf(R.followId)} · tap to switch`;
+  show('cross', !isTouch() && !!document.pointerLockElement);
+}
+
 /* ------------------------------------------------------------ main loop */
 let last = performance.now(), acc = 0, hudT = 0;
 function frame(now) {
@@ -206,21 +284,23 @@ function frame(now) {
   if (ready) {
     let sample = null;
     if (S.match) {                                    // offline or menu demo: run the sim locally
-      if (S.mode === 'offline') S.match.setInput('me', readInput());
+      if (S.mode === 'offline') S.match.setInput('me', worldInput());
       acc += dt; let n = 0;
       while (acc >= DT && n++ < 6) { S.match.step(); acc -= DT; }
       S.lastSnap = S.match.snapshot(); sample = {a: S.lastSnap, b: null, alpha: 0};
     } else if (S.online) {
-      S.online.sendInput(readInput());
+      S.online.sendInput(worldInput());
       sample = S.online.sample();
     }
-    R.render(dt, sample, S.meId);
+    applyLook(dt, sample);
+    R.render(dt, sample, S.mode === 'menu' ? R.menuFollow : meAlive(sample) ? S.meId : null);
     if (S.mode !== 'menu' && sample) {
       hudT -= dt; if (hudT <= 0) { renderPlayers(sample.a); hudT = .25; }
       const a = sample.a;
       if (a.st === 'countdown' && bannerT <= 0) banner(String(a.tm), ARENAS[a.ar].name, .2);
       if (a.st === 'waiting' && bannerT <= 0) banner('Waiting for players…', S.online && S.online.room ? `Room ${S.online.room}` : '', .2);
       if (S.online) $('roomTag').title = `ping ${S.online.ping} ms`;
+      updateHud(a);
     }
   }
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) banner('', '', 0); }
@@ -228,6 +308,9 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 setupTouch();
+setupTouchLook($('look'));
+setupMouseLook($('c'), () => S.mode !== 'menu');
+$('look').addEventListener('mousedown', () => { if (S.mode !== 'menu' && !isTouch()) try { $('c').requestPointerLock(); } catch {} });
 requestAnimationFrame(frame);
 window.UB = {S, R};
 void isNative; void itemById;

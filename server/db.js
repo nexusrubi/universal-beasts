@@ -49,7 +49,11 @@ export function accountForToken(token) {
   const s = data.sessions[token];
   if (!s) return null;
   if (s.expires < Date.now()) { delete data.sessions[token]; save(); return null; }
-  return data.accounts[s.accountId] || null;
+  const a = data.accounts[s.accountId]; if (!a) return null;
+  // migrate accounts made before newer default items existed
+  for (const id of DEFAULT_OWNED) if (!a.owned.includes(id)) a.owned.push(id);
+  a.equipped = {...DEFAULT_EQUIPPED, ...a.equipped};
+  return a;
 }
 export function deleteSession(token) { delete data.sessions[token]; save(); }
 export function usernameTaken(name, exceptId) {

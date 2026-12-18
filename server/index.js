@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {WebSocketServer} from 'ws';
 import {Match, DT, SNAP_EVERY} from '../www/shared/sim.js';
-import {itemById, REWARD} from '../www/shared/items.js';
+import {itemById, REWARD, SLOTS, DEFAULT_EQUIPPED} from '../www/shared/items.js';
 import * as db from './db.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'www');
@@ -112,9 +112,9 @@ async function api(req, res, pathname) {
   }
   if (pathname === '/api/equip') {
     const eq = {...account.equipped};
-    for (const slot of ['color', 'hat']) if (body[slot]) {
+    for (const slot of Object.keys(SLOTS)) if (body[slot]) {
       const it = itemById(body[slot]);
-      if (!it || !account.owned.includes(it.id) || !it.id.startsWith(slot === 'color' ? 'c_' : 'h_')) return json(res, 400, {error: 'You do not own that'});
+      if (!it || !account.owned.includes(it.id) || !it.id.startsWith(SLOTS[slot])) return json(res, 400, {error: 'You do not own that'});
       eq[slot] = it.id;
     }
     db.update(account, a => { a.equipped = eq; });
@@ -145,7 +145,7 @@ class Room {
   humans() { return this.clients.size; }
   add(ws, client) {
     this.clients.set(ws, client);
-    this.match.addPlayer({id: client.id, name: client.name, color: client.color, hat: client.hat});   // spawns at the next round
+    this.match.addPlayer({id: client.id, name: client.name, color: client.color, hat: client.hat, skin: client.skin});   // spawns at the next round
     ws.send(JSON.stringify({t: 'welcome', id: client.id, room: this.code, private: this.private}));
   }
   remove(ws) {
@@ -200,8 +200,10 @@ wss.on('connection', (ws, req) => {
   const account = db.accountForToken(q.get('token'));
   const id = (account ? account.id : 'g') + '-' + crypto.randomBytes(3).toString('hex');
   const name = account ? (account.username || account.discordName || 'Beast') : 'Guest' + Math.floor(1000 + Math.random() * 9000);
-  const eq = account ? account.equipped : {color: q.get('color') === 'c_sky' ? 'c_sky' : 'c_bubblegum', hat: 'h_none'};
-  const client = {id, name, account, color: eq.color, hat: eq.hat};
+  const free = ['c_cream', 'c_bubblegum', 'c_sky'];
+  const eq = account ? {...DEFAULT_EQUIPPED, ...account.equipped}
+    : {color: free.includes(q.get('color')) ? q.get('color') : 'c_cream', hat: 'h_none', skin: q.get('skin') === 's_smooth' ? 's_smooth' : 's_plush'};
+  const client = {id, name, account, color: eq.color, hat: eq.hat, skin: eq.skin};
   let room = null;
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }

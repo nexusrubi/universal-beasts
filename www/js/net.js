@@ -57,9 +57,9 @@ export const api = {
 
 // Online session: receives snapshots and interpolates them ~110 ms in the past.
 export class Online {
-  constructor({room, onEvent, onReward, onWelcome, onClose, color}) {
+  constructor({room, onEvent, onReward, onWelcome, onClose, color, skin}) {
     const base = serverBase().replace(/^http/, 'ws');
-    const q = new URLSearchParams(); if (token) q.set('token', token); if (color) q.set('color', color);
+    const q = new URLSearchParams(); if (token) q.set('token', token); if (color) q.set('color', color); if (skin) q.set('skin', skin);
     this.ws = new WebSocket(`${base}/ws?${q}`);
     this.snaps = []; this.offset = null; this.id = null; this.room = null; this.ping = 0;
     this.ws.onopen = () => { this.ws.send(JSON.stringify({t: 'join', room: room || null})); this.pinger = setInterval(() => this.send({t: 'ping', c: performance.now()}), 2000); };
