@@ -82,9 +82,17 @@ jobs:
             build
       - name: Package .ipa
         run: |
-          mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
-          zip -qr UniversalBeasts-unsigned.ipa Payload
+          APP=build/Build/Products/Release-iphoneos/App.app
+          # ad-hoc signature: no Apple account needed, but signing apps (E-Sign, Feather, Scarlet, AltStore,
+          # Sideloadly) need the app to already carry a signature they can replace with yours
+          find "$APP" -name '.DS_Store' -delete
+          codesign --force --sign - --timestamp=none --generate-entitlement-der "$APP"
+          codesign --verify --verbose "$APP"
+          rm -rf Payload && mkdir -p Payload
+          cp -R "$APP" Payload/
+          rm -f UniversalBeasts-unsigned.ipa
+          /usr/bin/zip -qry -X UniversalBeasts-unsigned.ipa Payload
+          unzip -l UniversalBeasts-unsigned.ipa | grep -E "_CodeSignature/CodeResources|Payload/App.app/App$"
       - uses: actions/upload-artifact@v4
         with:
           name: UniversalBeasts-ios
