@@ -11,6 +11,7 @@ import {COLORS, HATS, SKINS, DEFAULT_OWNED, DEFAULT_EQUIPPED, SLOTS, colorOf, it
 
 const $ = id => document.getElementById(id);
 const show = (id, v = true) => $(id).classList.toggle('hidden', !v);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
 /* ------------------------------------------------------------ state */
 const S = {
@@ -22,7 +23,11 @@ const S = {
   match: null, online: null, meId: null, events: [],
 };
 S.local.equipped = {...DEFAULT_EQUIPPED, ...S.local.equipped};
-const equipped = () => ({...DEFAULT_EQUIPPED, ...(S.profile ? S.profile.equipped : S.local.equipped)});
+const equipped = () => {
+  const eq = {...DEFAULT_EQUIPPED, ...(S.profile ? S.profile.equipped : S.local.equipped)};
+  if (!S.profile) for (const k in eq) { const it = itemById(eq[k]); if (it && it.price > 0) eq[k] = DEFAULT_EQUIPPED[k]; }   // guests only get free items
+  return eq;
+};
 const owned = () => S.profile ? S.profile.owned : DEFAULT_OWNED;
 
 /* ------------------------------------------------------------ audio */
@@ -51,7 +56,8 @@ async function refreshProfile() {
 }
 function renderProfile() {
   const p = S.profile;
-  $('pname').textContent = p ? (p.username || p.discordName) : 'Guest';
+  $('pname').innerHTML = (p && p.owner ? '<span class="ham" title="Owner">🔨</span> ' : '') + esc(p ? (p.username || p.discordName) : 'Guest');
+  show('btnAdmin', isOwner()); if (!isOwner()) show('adminPanel', false);
   $('coins').textContent = p ? `🪙 ${p.coins} coins · ${p.wins} wins` : 'Log in to earn coins and save items';
   $('avatar').style.backgroundImage = p && p.avatar ? `url(${p.avatar})` : '';
   $('avatar').style.backgroundColor = colorOf(equipped().color);
@@ -204,7 +210,7 @@ function startOffline() {
   stopGame(); S.mode = 'offline';
   S.match = new Match({arena: PLAY_ARENAS[Math.floor(Math.random() * PLAY_ARENAS.length)], minPlayers: 4, onEvent: e => onGameEvent(e)});
   const name = S.profile ? (S.profile.username || 'You') : 'You';
-  S.match.addPlayer({id: 'me', name, color: equipped().color, hat: equipped().hat, skin: equipped().skin});
+  S.match.addPlayer({id: 'me', name, color: equipped().color, hat: equipped().hat, skin: equipped().skin, owner: isOwner()});
   S.match.timer = .3; S.meId = 'me';
   enterHud('PRACTICE');
 }
@@ -212,10 +218,48 @@ function startTraining() {
   stopGame(); S.mode = 'offline';
   S.match = new Match({training: true, mods: S.mods, onEvent: e => onGameEvent(e)});
   const name = S.profile ? (S.profile.username || 'You') : 'You';
-  S.match.addPlayer({id: 'me', name, color: equipped().color, hat: equipped().hat, skin: equipped().skin});
+  S.match.addPlayer({id: 'me', name, color: equipped().color, hat: equipped().hat, skin: equipped().skin, owner: isOwner()});
   S.match.startRound(); S.meId = 'me';
   enterHud('TRAINING'); show('hMods', true); renderMods();
 }
+/* ------------------------------------------------------------ owner panel */
+function isOwner() { return !!(S.profile && S.profile.owner); }
+function adminCmd(cmd, arg) {
+  if (!isOwner()) return;
+  if (S.mode === 'offline' && S.match) { if (!S.match.admin('me', cmd, arg)) admMsg('Not available right now'); return; }
+  if (S.mode === 'online' && S.online && S.online.rt) { S.online.admin(cmd, arg).catch(err => admMsg(err.message)); return; }
+  admMsg('Start a match first');
+}
+function admMsg(t) { $('admMsg').textContent = t; }
+function resetAdminToggles() { for (const el of document.querySelectorAll('#adminPanel [data-adm]')) el.checked = false; }
+function renderAdminPlayers() {
+  const snap = currentSnap(), pl = snap ? snap.pl.filter(p => p.id !== S.meId && !p.bot) : [];
+  show('admGame', S.mode !== 'menu');
+  $('admPlayers').innerHTML = pl.length ? pl.map(p => `<div class="pr"><span>${p.o ? '🔨 ' : ''}${esc(p.n)}</span><button class="warn" data-kick="${esc(p.id)}">Kick</button></div>`).join('')
+    : '<div style="opacity:.7">No other players here' + (S.mode === 'offline' ? ' (offline)' : '') + '</div>';
+}
+function openAdmin() {
+  if (!isOwner()) return;
+  if (document.exitPointerLock) document.exitPointerLock();
+  show('modPanel', false); renderAdminPlayers(); admMsg('');
+  $('adminPanel').classList.toggle('hidden');
+}
+$('btnAdmin').onclick = openAdmin; $('hAdmin').onclick = openAdmin; $('admClose').onclick = () => show('adminPanel', false);
+setInterval(() => { if (!$('adminPanel').classList.contains('hidden')) renderAdminPlayers(); }, 1500);
+$('adminPanel').addEventListener('change', e => { const k = e.target.dataset.adm; if (k) adminCmd(k, e.target.checked); });
+$('adminPanel').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.admc) adminCmd(b.dataset.admc);
+  if (b.dataset.kick) adminCmd('kick', b.dataset.kick);
+  const act = b.dataset.acc; if (!act) return;
+  const user = $('admUser').value.trim(), amt = +$('admAmt').value || 0;
+  if (!user) return admMsg('Type a username first');
+  try {
+    const p = act === 'coins' ? await accounts.adminCoins(user, amt) : act === 'unlock' ? await accounts.adminUnlockAll(user) : await accounts.adminBan(user, act === 'ban');
+    admMsg(act === 'coins' ? `${p.username} now has ${p.coins} coins` : act === 'unlock' ? `${p.username} owns every item` : `${p.username} is ${p.banned ? 'banned' : 'not banned'}`);
+    if (S.profile && p.id === S.profile.id) { S.profile = p; renderProfile(); }
+  } catch (err) { admMsg(err.message); }
+});
 /* ------------------------------------------------------------ training mod menu */
 S.mods = {...DEFAULT_MODS, ...JSON.parse(localStorage.getItem('ub_mods') || '{}')};
 const MOD_SLIDERS = [
@@ -248,7 +292,7 @@ function startOnline(room) {
   if (!hasSupabase) return startServerOnline(room);
   stopGame(); S.mode = 'online'; S.meId = null;
   const eq = equipped(), name = S.profile ? S.profile.username : 'Guest' + Math.floor(1000 + Math.random() * 9000);
-  S.online = new RtOnline({room, name, color: eq.color, hat: eq.hat, skin: eq.skin,
+  S.online = new RtOnline({room, name, color: eq.color, hat: eq.hat, skin: eq.skin, owner: isOwner(),
     onWelcome: m => { S.meId = m.id; $('roomTag').textContent = m.private ? `Room ${m.room}` : 'Quick Match'; },
     onHost: isHost => { $('roomTag').title = isHost ? 'You are hosting this match' : ''; },
     onEvent: e => {
@@ -257,7 +301,7 @@ function startOnline(room) {
         accounts.reward(e.winner === S.meId).then(p => { const gain = p.coins - S.profile.coins; S.profile = p; if (gain > 0) toast(`+${gain} coins${e.winner === S.meId ? ' — round win!' : ''}`); }).catch(() => {});
       }
     },
-    onClose: () => { if (S.mode === 'online') { banner('Disconnected', 'Returning to menu…'); setTimeout(() => { if (S.mode === 'online') startDemo(); }, 2000); } }});
+    onClose: () => { if (S.mode === 'online') { banner(S.online && S.online.kickedMe ? 'Removed from the room' : 'Disconnected', 'Returning to menu…'); setTimeout(() => { if (S.mode === 'online') startDemo(); }, 2000); } }});
   enterHud('Connecting…');
 }
 function startServerOnline(room) {
@@ -273,6 +317,7 @@ function enterHud(tag) {
   show('menu', false); show('hud'); $('roomTag').textContent = tag; banner('', ''); show('hMods', false); show('modPanel', false); R.menuFollow = null; R.camInit = false;
   $('feed').innerHTML = '';
   show('touch', isTouch());
+  show('hAdmin', isOwner()); resetAdminToggles();
 }
 function stopGame() {
   if (S.online) { S.online.close(); S.online = null; }
@@ -328,7 +373,7 @@ function onGameEvent(e) {
     }
     case 'haymaker': SFX.swing(1.6, vol, pan); break;
     case 'kick': SFX.swing(1.3, vol, pan); break;
-    case 'climb': if (mine) SFX.thud(.6); break;
+    case 'climb': if (mine) SFX.climb(); break;
     case 'step': if (vol > .3) SFX.step(e.pow || .5, mine ? 1 : vol * .8, pan); break;
     case 'land': SFX.thud(.6 + (e.pow || 0), vol, pan); if (mine) buzz(20); break;
     case 'slam': { const k = Math.min(2, (e.pow || 6) / 7); SFX.thud(k, vol, pan); if (e.p) R.burst(e.p, '#f4ecdc', 6, 2, .03); if (mine) { buzz(30); R.shake = Math.max(R.shake, .5 * k); } break; }
@@ -344,6 +389,13 @@ function onGameEvent(e) {
       else if (e.by && e.by === S.meId) { banner(`You eliminated ${nameOf(e.id)}!`, '', 1.5); }
       break;
     }
+    case 'kicked': feed(`🔨 ${esc(nameOf(e.id))} was kicked`); break;
+    case 'admin': {
+      const what = {launch: 'launched everyone 🚀', ko: 'knocked everyone out 💫', bring: 'pulled everyone in 🧲', arena: 'skipped the arena 🗺', slowmo: e.arg ? 'turned on slow motion' : 'turned off slow motion'}[e.cmd];
+      if (what) feed(`<span class="ham">🔨 ${esc(nameOf(e.id))}</span> ${what}`);
+      if (e.cmd === 'launch') SFX.throwIt(2); if (e.cmd === 'ko') SFX.ko();
+      break;
+    }
     case 'roundEnd': {
       const w = e.winner;
       banner(w ? (w === S.meId ? 'YOU WIN THE ROUND!' : `${nameOf(w)} WINS!`) : 'DRAW!', '', 4);
@@ -356,7 +408,6 @@ function renderPlayers(snap) {
   const html = snap.pl.map(p => `<div class="pchip ${p.b ? '' : 'out'}"><i style="background:${colorOf(p.c)}"></i>${p.id === S.meId ? '<u>' : ''}${esc(p.n)}${p.id === S.meId ? '</u>' : ''}${p.bot ? ' 🤖' : ''} <b>${'★'.repeat(Math.min(5, p.wn))}</b></div>`).join('');
   if ($('players').innerHTML !== html) $('players').innerHTML = html;
 }
-const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 function currentSnap() {
   if (S.online) { const s = S.online.sample(); return s && s.a; }
   return S.lastSnap || null;

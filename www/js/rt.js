@@ -2,7 +2,7 @@
 // Everyone in a room joins one Realtime channel. The player who has been there longest is the HOST:
 // their phone runs the physics (the same Match as offline) and broadcasts snapshots; the others send inputs.
 // If the host leaves, the next-oldest player takes over and a new round starts.
-import {sb} from './accounts.js';
+import {sb, accounts} from './accounts.js';
 import {Match, DT} from '../shared/sim.js';
 
 const SNAP_HZ = 12, ROOM_MAX = 8, DELAY = 190;           // ms of interpolation delay on guests
@@ -12,8 +12,9 @@ const enc = i => [+i.mx.toFixed(2), +i.mz.toFixed(2), i.jump ? 1 : 0, i.punch ? 
 const dec = a => ({mx: a[0], mz: a[1], jump: !!a[2], punch: !!a[3], gl: !!a[4], gr: !!a[5], ap: a[6], aw: a[7]});
 
 export class RtOnline {
-  constructor({room, name, color, hat, skin, onEvent, onWelcome, onClose, onHost}) {
+  constructor({room, name, color, hat, skin, owner = false, onEvent, onWelcome, onClose, onHost}) {
     this.rt = true; this.id = 'p' + rid(); this.me = {id: this.id, name, color, hat, skin, joined: Date.now()};
+    this.owner = owner; this.kicked = new Set(); this.usedSigs = new Set();
     this.cb = {onEvent, onWelcome, onClose, onHost};
     this.snaps = []; this.offset = null; this.ping = 0; this.hostId = null; this.match = null; this.acc = 0; this.closed = false;
     this.lastInput = ''; this.lastSent = 0;
@@ -27,7 +28,9 @@ export class RtOnline {
     ch.on('presence', {event: 'sync'}, () => this.onPresence());
     ch.on('broadcast', {event: 'snap'}, ({payload}) => this.onSnap(payload));
     ch.on('broadcast', {event: 'ev'}, ({payload}) => { if (!this.isHost) this.cb.onEvent && this.cb.onEvent(payload); });
-    ch.on('broadcast', {event: 'in'}, ({payload}) => { if (this.isHost && this.match) this.match.setInput(payload.id, dec(payload.i)); });
+    ch.on('broadcast', {event: 'in'}, ({payload}) => { if (this.isHost && this.match && !this.kicked.has(payload.id)) this.match.setInput(payload.id, dec(payload.i)); });
+    ch.on('broadcast', {event: 'adm'}, ({payload}) => this.onAdmin(payload));
+    ch.on('broadcast', {event: 'kick'}, ({payload}) => { if (payload.id === this.id) { this.kickedMe = true; this.fail(); } });
     ch.subscribe(async status => {
       if (status === 'SUBSCRIBED') {
         await ch.track(this.me);
@@ -54,11 +57,13 @@ export class RtOnline {
       this.hostId = host; this.snaps = []; this.offset = null;
       if (host === this.id) this.becomeHost(); else this.match = null;
       this.cb.onHost && this.cb.onHost(host === this.id);
+      if (this.owner && host !== this.id) setTimeout(() => this.admin('badge'), 800);   // show the owner's hammer to the new host
     }
     if (this.isHost && this.match) {                          // keep the match's players in step with who is here
       const ids = new Set(ms.map(m => m.id));
       for (const p of this.match.players.slice()) if (!p.bot && !ids.has(p.id)) this.match.removePlayer(p.id);
-      for (const m of ms) if (!this.match.players.some(p => p.id === m.id)) this.match.addPlayer({id: m.id, name: m.name, color: m.color, hat: m.hat, skin: m.skin});
+      for (const m of ms) if (!this.kicked.has(m.id) && !this.match.players.some(p => p.id === m.id))
+        this.match.addPlayer({id: m.id, name: m.name, color: m.color, hat: m.hat, skin: m.skin, owner: m.id === this.id && this.owner});
       this.advertise(ms.length);
     }
   }
@@ -114,6 +119,28 @@ export class RtOnline {
     if (i === 0 || S[i].t <= rt) return {a: S[S.length - 1], b: null, alpha: 0};
     const a = S[i - 1], b = S[i];
     return {a, b, alpha: Math.max(0, Math.min(1, (rt - a.t) / (b.t - a.t)))};
+  }
+  // owner commands: signed by the database, checked by the database on the host's side, used once, 60 s at most
+  async admin(cmd, arg) {
+    if (!this.owner || !this.ch) return false;
+    if (this.isHost) return this.applyAdmin(this.id, cmd, arg);
+    const msg = JSON.stringify({r: this.room, c: cmd, a: arg === undefined ? null : arg, f: this.id, t: Date.now(), n: rid()});
+    const sig = await accounts.adminSign(msg);
+    this.ch.send({type: 'broadcast', event: 'adm', payload: {msg, sig}});
+    return true;
+  }
+  async onAdmin({msg, sig} = {}) {
+    if (!this.isHost || !this.match || typeof msg !== 'string' || typeof sig !== 'string' || this.usedSigs.has(sig)) return;
+    let m; try { m = JSON.parse(msg); } catch { return; }
+    if (m.r !== this.room || Math.abs(Date.now() - m.t) > 60000) return;
+    this.usedSigs.add(sig);
+    if (!(await accounts.adminCheck(msg, sig))) return;
+    this.applyAdmin(m.f, m.c, m.a);
+  }
+  applyAdmin(from, cmd, arg) {
+    if (!this.match) return false;
+    if (cmd === 'kick') { this.kicked.add(arg); this.ch.send({type: 'broadcast', event: 'kick', payload: {id: arg}}); }
+    return this.match.admin(from, cmd, arg);
   }
   fail() { if (this.closed) return; this.close(); this.cb.onClose && this.cb.onClose(); }
   close() {

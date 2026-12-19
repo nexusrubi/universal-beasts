@@ -24,12 +24,12 @@ export const HATS = [
 // Skins = the material your beast is made of. Plush is the default: fuzzy worn fabric, button eyes, stitched smile.
 export const SKINS = [
   {id: 's_plush',  name: 'Plush',  price: 0},
-  {id: 's_smooth', name: 'Smooth', price: 0},
+  {id: 's_smooth', name: 'Classic', price: 400},
   {id: 's_patch',  name: 'Patchwork', price: 350},
   {id: 's_knit',   name: 'Knitted',   price: 500},
 ];
 export const ALL_ITEMS = [...COLORS, ...HATS, ...SKINS];
-export const DEFAULT_OWNED = ['c_cream', 'c_bubblegum', 'c_sky', 'h_none', 's_plush', 's_smooth'];
+export const DEFAULT_OWNED = ['c_cream', 'c_bubblegum', 'c_sky', 'h_none', 's_plush'];
 export const DEFAULT_EQUIPPED = {color: 'c_cream', hat: 'h_none', skin: 's_plush'};
 export const SLOTS = {color: 'c_', hat: 'h_', skin: 's_'};
 export const skinOk = id => SKINS.some(s => s.id === id) ? id : 's_plush';

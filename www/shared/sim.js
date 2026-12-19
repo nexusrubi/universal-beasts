@@ -49,6 +49,12 @@ const JOINTS = [
 // scale the whole skeleton (masses stay the same, so beasts are small but heavy)
 for (const p of PARTS) { if (p.box) p.box = p.box.map(v => v * BS); if (p.sph) p.sph *= BS; p.c = p.c.map(v => v * BS); }
 for (const j of JOINTS) j[2] = j[2].map(v => v * BS);
+// how hard each joint resists being pulled apart before it starts to stretch (newtons). They get much
+// stiffer the further they stretch, so a beast pulled from both sides goes long and rubbery, then snaps back.
+const JOINT_GIVE = [9000, 5000, 3500, 3500, 3500, 3500, 9000, 7000, 9000, 7000];
+const STRETCH_K = 60000, STRETCH_MAX = .55;
+// while grabbed (or holding on to something) beasts turn rubbery: a tug of war pulls them long
+const SOFT_GIVE = [600, 350, 200, 200, 200, 200, 600, 450, 600, 450], SOFT_K = 2200;
 const HAND_TIP_L = v3(PARTS[P.FA_L].box[0] * .85, 0, 0), HAND_TIP_R = v3(-PARTS[P.FA_R].box[0] * .85, 0, 0);
 const PELVIS_REST_Y = PARTS[P.PELVIS].c[1];
 
@@ -214,6 +220,8 @@ class Beast {
       this.world.addConstraint(c); this.constraints.push(c);
     }
     for (const b of this.bodies) b.addEventListener('collide', e => this.onCollide(b, e));
+    this.heldT = 0;
+    this.joints = this.constraints.map((c, i) => ({c, base: JOINT_GIVE[i], soft: SOFT_GIVE[i], eqs: [c.equationX, c.equationY, c.equationZ]}));
   }
   get pelvis() { return this.bodies[P.PELVIS]; }
   get chest() { return this.bodies[P.CHEST]; }
@@ -240,8 +248,10 @@ class Beast {
       const up = carried ? .42 + ap * .3 : .25 + ap * .3;
       const dir = v3(Math.sin(aimY) * Math.cos(up), Math.sin(up), Math.cos(aimY) * Math.cos(up));
       const power = (this.player.bot ? .8 : Math.sqrt(this.match.mods.power * this.match.mods.knock));
-      let speed = throwIt === 2 ? 12.5 : carried ? 9 : Math.min(9, hand.length() * .9);   // a swing passes on the arm's speed
-      speed *= power;
+      const dazed = g.body.beast && (g.body.beast.ko > 0 || g.body.beast.stun > 40);
+      let speed = throwIt === 2 ? 13 : carried ? 10.5 : Math.min(9, hand.length() * .9);   // a swing passes on the arm's speed
+      if (dazed) speed *= 1.2;
+      speed *= power * (this.player.strong ? 1.6 : 1);
       if (speed < 2.5) continue;
       const ob = g.body.beast, bodies = ob ? ob.bodies : [g.body];
       for (const b of bodies) {
@@ -269,7 +279,7 @@ class Beast {
       if (wp.y > a.upperBound.y - .06 && Math.min(wp.x - a.lowerBound.x, a.upperBound.x - wp.x, wp.z - a.lowerBound.z, a.upperBound.z - wp.z) > .3) return false;
     }
     const pivotB = other.pointToLocalFrame(wp);
-    const c = new CANNON.PointToPointConstraint(body, tip, other, pivotB, other.mass === 0 ? 2600 : 3200);
+    const c = new CANNON.PointToPointConstraint(body, tip, other, pivotB, other.mass === 0 ? 2600 : 4200);
     c.collideConnected = false;
     this.world.addConstraint(c);
     this.grabs[h] = {c, body: other};
@@ -288,14 +298,17 @@ class Beast {
   }
   // each arm is held up separately (L / R); plain "grab" (bots, keyboard shift) means both
   armHeld(h) { const i = this.player.input; return i.split ? !!(h ? i.gr : i.gl) : !!i.grab; }
-  knockOut(t) { this.ko = Math.max(this.ko, t); this.stun = 0; this.releaseAll(); this.match.emit({e: 'ko', id: this.player.id}); }
+  knockOut(t) { if (this.player.god) { this.stun = 0; return; } this.ko = Math.max(this.ko, t); this.stun = 0; this.releaseAll(); this.match.emit({e: 'ko', id: this.player.id}); }
 
   hurt(ob, other, dmg, dir, push, kind) {
     const md = this.match.mods, mine = !this.player.bot;
     if (mine) { dmg *= md.power; push *= md.knock; }
+    if (this.player.strong) { dmg *= 3; push *= 2.5; }           // owner's super strength
     if (!ob.player.bot && md.god) dmg = 0;
-    if (mine && md.knock > 1) {                        // extra knockback launches the whole beast
-      const k = Math.min(30, (md.knock - 1) * push * .35);
+    if (ob.player.god) dmg = 0;
+    const kx = (mine ? md.knock : 1) * (this.player.strong ? 4 : 1);
+    if (kx > 1) {                                      // extra knockback launches the whole beast
+      const k = Math.min(30, (kx - 1) * push * .35 / (this.player.strong ? 2.5 : 1));
       for (const b of ob.bodies) { b.velocity.x += dir.x * k; b.velocity.y += Math.max(.25, dir.y) * k * .6; b.velocity.z += dir.z * k; }
     }
     if (mine && md.oneHit && dmg > 0) dmg = 999;
@@ -327,7 +340,7 @@ class Beast {
       if (imp > lim && (this.impactCd || 0) <= 0) {
         this.impactCd = .25;
         const dmg = (imp - lim) * (body.part === P.HEAD ? 7 : 4);
-        this.stun += dmg; this.str = Math.max(.1, this.str - dmg / 60);
+        if (!this.player.god) { this.stun += dmg; this.str = Math.max(.1, this.str - dmg / 60); }
         this.match.emit({e: 'slam', id: this.player.id, pow: Math.round(imp), p: [body.position.x, body.position.y, body.position.z]});
         if (this.stun >= 100 && this.ko <= 0) this.knockOut(3);
       }
@@ -348,8 +361,21 @@ class Beast {
     if (this.armHeld(hand) && !(ob === this)) this.tryGrab(hand, body, other);
   }
 
+  // rubbery joints: the further a joint is pulled open, the harder it pulls back
+  stretchJoints(dt) {                            // cannon clamps impulses per step, so newtons x dt
+    let most = 0;
+    const soft = this.heldT > 0 || !!(this.grabs[0] || this.grabs[1]);
+    for (const j of this.joints) {
+      const c = j.c, a = c.bodyA.pointToWorldFrame(c.pivotA, tmpV), b = c.bodyB.pointToWorldFrame(c.pivotB, tmpV2);
+      const gap = a.distanceTo(b); if (gap > most) most = gap;
+      const f = gap > STRETCH_MAX ? 1e5 : soft ? j.soft + SOFT_K * gap * (1 + gap * 4) : j.base + STRETCH_K * gap * (1 + gap * 6);
+      const imp = f * dt; for (const e of j.eqs) { e.maxForce = imp; e.minForce = -imp; }
+    }
+    this.stretch = most;
+  }
   think(dt) {
     const inp = this.player.input, B = this.bodies, pel = this.pelvis, ch = this.chest;
+    this.stretchJoints(dt);
     if (this.punchCd > 0) this.punchCd -= dt;
     if (this.punchT > 0) this.punchT -= dt;
     if (this.jumpCd > 0) this.jumpCd -= dt;
@@ -357,6 +383,7 @@ class Beast {
     if (this.kickCd > 0) this.kickCd -= dt;
     if (this.stagger > 0) this.stagger -= dt;
     if (this.thrownT > 0) this.thrownT -= dt;
+    if (this.heldT > 0) this.heldT -= dt;
     if (this.impactCd > 0) this.impactCd -= dt;
     for (let h = 0; h < 2; h++) if (this.grabCd[h] > 0) this.grabCd[h] -= dt;
     this.stun = Math.max(0, this.stun - 9 * dt);
@@ -400,7 +427,8 @@ class Beast {
       if (Math.abs(d) > .5) this.yaw += (d - Math.sign(d) * .5) * Math.min(1, dt * 3);
     }
     const M = this.mass(), speed = (grabbing ? 2.1 : 3.5) * (this.player.bot ? 1 : this.match.mods.speed) * (holding && this.lifting ? .75 : 1);
-    const acc = (onGround ? 4.2 : 1.4) * s * (.35 + .65 * upright);
+    const tug = holding && moving && !this.lifting ? 2 : 1;          // dig in and pull: a tug of war stretches whoever is in the middle
+    const acc = (onGround ? 4.2 : 1.4) * s * (.35 + .65 * upright) * tug;
     const vx = pel.velocity.x, vz = pel.velocity.z;
     const dvx = mx * speed - vx, dvz = mz * speed - vz;
     if (moving || onGround) {
@@ -428,8 +456,10 @@ class Beast {
     // jump / lift
     const staticGrab = g => g && !g.body.beast && g.body.mass === 0;
     this.wasLifting = this.lifting || (this.liftHold > 0);
-    this.liftHold = this.lifting ? .3 : (this.liftHold || 0) - dt;    // brief grace so "let go of both" still throws
-    this.lifting = grabbing && !!inp.jump && holding && !staticGrab(this.grabs[0]) && !staticGrab(this.grabs[1]);
+    this.liftHold = this.lifting ? .4 : (this.liftHold || 0) - dt;    // brief grace so "let go of both" still throws
+    // hold BOTH arms on a beast or prop to lift it over your head (no jump needed); let go to throw
+    const both = this.armHeld(0) && this.armHeld(1);
+    this.lifting = grabbing && both && holding && !staticGrab(this.grabs[0]) && !staticGrab(this.grabs[1]);
     // climbing: holding a ledge (static world) + jump pulls you up and over
     const ledge = grabbing && [this.grabs[0], this.grabs[1]].find(staticGrab);
     this.climbing = !!(ledge && inp.jump);
@@ -520,7 +550,9 @@ class Beast {
         const bodies = vb ? vb.bodies : [g.body], vm = vb ? vb.mass() : g.body.mass, gb = g.body;
         const tgt = v3(pel.position.x + fwdX * .35 * BS, pel.position.y + 1.55 * BS, pel.position.z + fwdZ * .35 * BS);
         tgt.vsub(gb.position, tmpV);
-        const strength = (vb ? (vb.ko > 0 ? 1 : .5) : 1.2) * s;
+        const dazed = vb && (vb.ko > 0 || vb.stun > 40);
+        const strength = (vb ? (dazed ? 1.3 : .75) : 1.2) * Math.max(.75, s);   // easy to pick up, easiest when they are dizzy
+        if (vb && !vb.ko) vb.str = Math.min(vb.str, dazed ? .15 : .45);          // whoever is carried can only flail
         const fy = vm * (this.match.g * .9 + tmpV.y * 30 - gb.velocity.y * 6) * strength;
         const fx = vm * (tmpV.x * 20 - gb.velocity.x * 5) * strength, fz = vm * (tmpV.z * 20 - gb.velocity.z * 5) * strength;
         for (const b of bodies) { const k = b.mass / vm; b.force.x += fx * k; b.force.y += fy * k; b.force.z += fz * k; }
@@ -687,8 +719,8 @@ export class Match {
       w.addBody(b); this.props.push(b);
     }
   }
-  addPlayer({id, name, color, hat, skin = 's_plush', bot = false}) {
-    const p = {id, name, color, hat, skin, bot, input: {mx: 0, mz: 0, jump: false, punch: false, grab: false}, beast: null, wins: 0, score: 0};
+  addPlayer({id, name, color, hat, skin = 's_plush', bot = false, owner = false}) {
+    const p = {id, name, color, hat, skin, bot, owner: !!owner, god: false, strong: false, input: {mx: 0, mz: 0, jump: false, punch: false, grab: false}, beast: null, wins: 0, score: 0};
     this.players.push(p); return p;
   }
   removePlayer(id) {
@@ -744,9 +776,37 @@ export class Match {
     p.beast = new Beast(this, p, s[0] + Math.random() * .2, s[1] + .6, s[2], Math.atan2(sp[0][0] - s[0], sp[0][2] - s[2]) + (p.bot ? 0 : Math.PI / 2));
     p.respawnT = 0;
   }
+  // the owner's admin panel (online, the host only runs these after the database has checked the signature)
+  admin(byId, cmd, arg) {
+    const me = this.players.find(p => p.id === byId); if (!me) return false;
+    const others = this.players.filter(p => p !== me && p.beast && p.beast.alive), mb = me.beast;
+    switch (cmd) {
+      case 'badge': me.owner = true; return true;
+      case 'god': me.god = !!arg; if (mb) { mb.stun = 0; mb.ko = 0; } break;
+      case 'strong': me.strong = !!arg; break;
+      case 'slowmo': this.slowmo = !!arg; break;
+      case 'heal': if (mb && mb.alive) { mb.stun = 0; mb.ko = 0; mb.str = 1; } else if (this.training) this.spawn(me); break;
+      case 'launch': for (const p of others) {
+        const a = Math.random() * Math.PI * 2;
+        for (const b of p.beast.bodies) { b.velocity.x += Math.cos(a) * 6; b.velocity.y += 13; b.velocity.z += Math.sin(a) * 6; }
+        p.beast.lastHitBy = me; p.beast.thrownT = 1.5; p.beast.str = .05;
+      } break;
+      case 'ko': for (const p of others) { p.beast.stun = 100; p.beast.knockOut(5); } break;
+      case 'bring': if (mb && mb.alive) others.forEach((p, i) => {
+        const a = i / Math.max(1, others.length) * Math.PI * 2, c = mb.pelvis.position, q = p.beast.pelvis.position;
+        const dx = c.x + Math.cos(a) * 1.4 - q.x, dy = c.y + .4 - q.y, dz = c.z + Math.sin(a) * 1.4 - q.z;
+        for (const b of p.beast.bodies) { b.position.x += dx; b.position.y += dy; b.position.z += dz; b.velocity.set(0, 0, 0); }
+      }); break;
+      case 'kick': { const p = this.players.find(q => q.id === arg && q !== me); if (!p) return false; this.removePlayer(p.id); this.emit({e: 'kicked', id: p.id}); break; }
+      case 'arena': if (this.training || this.state !== 'playing') return false; this.state = 'roundover'; this.timer = 0; this.winner = null; break;
+      default: return false;
+    }
+    this.emit({e: 'admin', id: byId, cmd, arg});
+    return true;
+  }
   resetDummies() { for (const p of this.players) if (p.bot) { if (p.beast) p.beast.destroy(); p.beast = null; this.spawn(p); } }
   step() {
-    const dt = DT; this.tick++;
+    const dt = DT * (this.slowmo ? .35 : 1); this.tick++;
     if (this.state === 'waiting') {
       this.timer -= dt;
       if (this.timer <= 0 && this.players.some(p => !p.bot)) this.startRound();
@@ -766,6 +826,7 @@ export class Match {
         const ax = ['x', 'y', 'z'][k.axis], target = b.home[ax] + Math.sin(ph) * k.amp;
         b.velocity.set(0, 0, 0); b.velocity[ax] = (target - b.position[ax]) / h;
       }
+      for (const p of this.players) if (p.beast && p.beast.alive) for (const g of p.beast.grabs) if (g && g.body.beast) g.body.beast.heldT = .15;
       for (const p of this.players) if (p.beast && p.beast.alive) p.beast.think(h);
       for (const c of this.world.contacts) {          // conveyor belts push whatever touches them
         const st = c.bi.def && c.bi.def.belt ? c.bi : c.bj.def && c.bj.def.belt ? c.bj : null;
@@ -822,6 +883,7 @@ export class Match {
       pr: this.props.map(b => [r(b.position.x), r(b.position.y), r(b.position.z), r(b.quaternion.x), r(b.quaternion.y), r(b.quaternion.z), r(b.quaternion.w)]),
       pl: this.players.map(p => {
         const b = p.beast, out = {id: p.id, n: p.name, c: p.color, h: p.hat, s: p.skin, bot: p.bot ? 1 : 0, wn: p.wins};
+        if (p.owner) out.o = 1;
         if (b && b.alive) {
           out.ko = b.ko > 0 ? 1 : 0; out.g = (b.grabs[0] || b.grabs[1]) ? 1 : 0;
           out.st = Math.round(Math.min(100, b.stun)); out.ch = b.punchHeld > .3 ? 1 : 0;

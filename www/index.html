@@ -157,6 +157,17 @@
   .set.mod { grid-template-columns:78px 1fr 34px; gap:6px; margin:5px 0; font-size:11px; }
   .tog { display:flex; align-items:center; gap:6px; margin:5px 0; font-weight:800; cursor:pointer; }
   .tog input { width:16px; height:16px; accent-color:var(--yellow); }
+  /* owner panel */
+  #adminPanel { position:fixed; top:calc(34px + var(--safe-t)); right:calc(6px + var(--safe-r)); width:min(300px,60vw); max-height:calc(100% - 40px);
+    overflow:auto; background:rgba(26,16,6,.92); border:1px solid #ffb02e; border-radius:12px; padding:8px 10px; font-size:11px; z-index:30; }
+  #adminPanel button { padding:.35em .7em; font-size:11px; border-radius:8px; box-shadow:0 2px 0 rgba(0,0,0,.35); }
+  #adminPanel input:not([type=checkbox]) { font-size:12px; padding:.35em .5em; min-width:0; flex:1; }
+  #adminPanel .row.wrap { flex-wrap:wrap; gap:5px; margin:5px 0; }
+  .admH { margin:9px 0 3px; font-weight:900; letter-spacing:.08em; color:#ffb02e; font-size:10px; }
+  #admPlayers .pr { display:flex; justify-content:space-between; align-items:center; gap:6px; margin:3px 0; font-weight:800; }
+  #admMsg { min-height:14px; margin-top:4px; font-weight:800; color:#ffe7a8; }
+  .ham { color:#ffb02e; filter:drop-shadow(0 1px 0 #000); }
+  .mi.owner { color:#ffb02e; }
 </style>
 </head>
 <body>
@@ -173,6 +184,7 @@
     <button id="btnLocker" class="mi">LOCKER</button>
     <button id="btnSettings" class="mi">SETTINGS</button>
     <button id="btnFull" class="mi">FULLSCREEN</button>
+    <button id="btnAdmin" class="mi owner hidden">🔨 OWNER PANEL</button>
     <div id="menuNote"></div>
   </div>
   <div id="profile">
@@ -182,6 +194,26 @@
   </div>
   <div id="lookCard"></div>
   <div id="ver">UNIVERSAL BEASTS · v0.4</div>
+</div>
+
+<div id="adminPanel" class="hidden">
+  <div class="row" style="justify-content:space-between;margin-bottom:2px"><b class="ham">🔨 OWNER PANEL</b><button id="admClose" class="ghost">✕</button></div>
+  <div id="admGame">
+    <div class="admH">IN THIS MATCH</div>
+    <label class="tog"><input type="checkbox" data-adm="god"> God mode (nothing hurts you)</label>
+    <label class="tog"><input type="checkbox" data-adm="strong"> Super strength (hits + throws)</label>
+    <label class="tog"><input type="checkbox" data-adm="slowmo"> Slow motion (everyone)</label>
+    <div class="row wrap">
+      <button data-admc="launch" class="warn">🚀 Launch everyone</button><button data-admc="ko" class="warn">💫 KO everyone</button>
+      <button data-admc="bring" class="alt">🧲 Bring everyone</button><button data-admc="heal" class="alt">❤️ Heal me</button><button data-admc="arena" class="ghost">🗺 Next arena</button>
+    </div>
+    <div class="admH">PLAYERS HERE</div><div id="admPlayers"></div>
+  </div>
+  <div class="admH">ACCOUNTS</div>
+  <div class="row"><input id="admUser" placeholder="username" maxlength="16" autocomplete="off"><input id="admAmt" type="number" value="1000" style="max-width:76px"></div>
+  <div class="row wrap"><button data-acc="coins" class="gold">🪙 Give coins</button><button data-acc="unlock" class="alt">🎁 Unlock all items</button>
+    <button data-acc="ban" class="warn">⛔ Ban</button><button data-acc="unban" class="ghost">Unban</button></div>
+  <div id="admMsg"></div>
 </div>
 
 <div id="userPanel" class="panel hidden">
@@ -233,7 +265,7 @@
       <div><kbd>WASD</kbd> move (camera-relative)</div><div><kbd>Mouse</kbd> look (click to lock)</div>
       <div><kbd>Space</kbd> jump</div><div><kbd>J</kbd>/<kbd>F</kbd> tap = jab, hold = haymaker</div>
       <div><kbd>J</kbd> in the air = dropkick</div><div><kbd>LMB</kbd>/<kbd>Z</kbd> left arm · <kbd>RMB</kbd>/<kbd>X</kbd> right arm</div>
-      <div><kbd>Shift</kbd> both arms · look up/down to aim</div><div>Both arms + <kbd>Space</kbd> = lift / climb · punch while lifting = hurl</div><div><kbd>Q</kbd>/<kbd>E</kbd> turn camera</div>
+      <div><kbd>Shift</kbd> both arms · look up/down to aim</div><div>Both arms on someone = lift them · let go = throw · punch = hurl · both arms + <kbd>Space</kbd> on a ledge = climb</div><div><kbd>Q</kbd>/<kbd>E</kbd> turn camera</div>
     </div>
   </div>
 </div>
@@ -243,7 +275,7 @@
   <div id="cross"></div>
   <div id="players"></div>
   <div id="center"><div id="hTimer">--</div><div id="hAlive">🐾 0</div></div>
-  <div id="topright"><span id="roomTag"></span><button id="hMods" class="gold hidden">MODS</button><button id="hSettings" class="ghost">⚙️</button><button id="leave" class="warn">Leave</button></div>
+  <div id="topright"><span id="roomTag"></span><button id="hMods" class="gold hidden">MODS</button><button id="hAdmin" class="gold hidden" title="Owner panel">🔨</button><button id="hSettings" class="ghost">⚙️</button><button id="leave" class="warn">Leave</button></div>
   <div id="feed"></div>
   <div id="banner"></div><div id="sub"></div>
   <div id="toast" style="opacity:0"></div>

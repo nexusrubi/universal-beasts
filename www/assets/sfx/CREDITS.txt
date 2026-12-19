@@ -1,0 +1,2 @@
+Sound effects in this folder: "SFX Kit" by Wyzowl, released under CC0 1.0 (public domain),
+as packaged in the npm package sfx-brain-kit@1.0.1 (license: CC0-1.0). Unmodified WAV files.

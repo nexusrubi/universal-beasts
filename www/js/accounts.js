@@ -11,13 +11,15 @@ const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 
 const friendly = m => /permission denied/i.test(m)
   ? 'The Supabase database is missing a permission. Run supabase/fix_permissions.sql in Supabase → SQL Editor, then try again.' : m;
-const profileOut = p => p && {id: p.id, username: p.username, coins: p.coins, wins: p.wins, rounds: p.rounds, owned: p.owned, equipped: p.equipped};
+const profileOut = p => p && {id: p.id, username: p.username, coins: p.coins, wins: p.wins, rounds: p.rounds, owned: p.owned, equipped: p.equipped,
+  owner: p.role === 'owner', banned: !!p.banned};
 async function myProfile() {
   const {data: {session}} = await sb.auth.getSession();
   if (!session) return null;
   const {data, error} = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
   if (error) throw new Error(friendly(error.message));
   if (!data) throw new Error('Logged in, but your profile is missing. Run supabase/fix_permissions.sql in the Supabase SQL Editor.');
+  if (data.banned) { await sb.auth.signOut(); throw new Error('This account is banned.'); }
   return profileOut(data);
 }
 async function rpc(fn, args) {
@@ -47,4 +49,10 @@ export const accounts = {
   buy: item => rpc('buy_item', {item}),
   equip: eq => { const [slot, item] = Object.entries(eq)[0]; return rpc('equip_item', {slot, item}); },
   reward: won => rpc('claim_reward', {won: !!won}),
+  // owner only (the database refuses everyone else)
+  adminCoins: (target, amount) => rpc('admin_give_coins', {target, amount: Math.round(amount)}),
+  adminUnlockAll: target => rpc('admin_unlock_all', {target}),
+  adminBan: (target, ban) => rpc('admin_set_banned', {target, ban: !!ban}),
+  async adminSign(msg) { const {data, error} = await sb.rpc('admin_sign', {msg}); if (error) throw new Error(error.message); return data; },
+  async adminCheck(msg, sig) { const {data, error} = await sb.rpc('admin_check', {msg, sig}); return !error && data === true; },
 };

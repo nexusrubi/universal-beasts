@@ -42,8 +42,10 @@ owner. Make sure you have the rights to ship it in a published app.
 | Dropkick | PUNCH in the air | jump, then J | jump, then X |
 | Left / right arm (hold) | L / R | left / right click (or Z / X) | LB+LT / RB+RT |
 | Both arms (hold) | L+R | Shift, K or G | both |
-| Lift / climb a ledge | hold L + R, then JUMP | both arms + Space | both arms + A |
-| Throw | let go while lifting (or swing an arm and let go); PUNCH while lifting hurls | | |
+| Lift someone | hold L + R on them | both arms | both arms |
+| Climb a ledge | hold L + R on it, then JUMP | both arms + Space | both arms + A |
+| Throw | let go while lifting (or swing an arm and let go); PUNCH while lifting hurls. Dizzy beasts fly further | | |
+| Stretch someone | grab them with another player and pull in opposite directions | | |
 | Swing your arms | hold L / R / L+R and slide your finger on the button | move the mouse (camera) | right stick |
 
 A raised arm points where the camera looks, so look up to reach up and down to reach low. Whatever a raised hand touches, it grabs.

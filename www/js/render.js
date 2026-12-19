@@ -13,6 +13,9 @@ const DRIVE = {Hips: P.PELVIS, Spine: P.PELVIS, Spine1: P.CHEST, Spine2: P.CHEST
   LeftArm: P.UA_L, LeftForeArm: P.FA_L, RightArm: P.UA_R, RightForeArm: P.FA_R,
   LeftUpLeg: P.TH_L, LeftLeg: P.SH_L, RightUpLeg: P.TH_R, RightLeg: P.SH_R};
 const NB = PARTS.length;
+// first bone of each body segment: placed where its own body says, so pulled-apart joints stretch the mesh
+const SEG_ROOT = ['Spine2', 'Neck', 'LeftArm', 'LeftForeArm', 'RightArm', 'RightForeArm', 'LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg'];
+const tv2 = new THREE.Vector3(), tv3 = new THREE.Vector3();
 const tq = new THREE.Quaternion(), tq2 = new THREE.Quaternion(), tv = new THREE.Vector3();
 
 export class Renderer {
@@ -70,6 +73,12 @@ export class Renderer {
       this.greyMap = t;
     }
     this.restHips = new THREE.Vector3(...REST.Hips).multiplyScalar(BS);
+    // each segment root bone's rest position relative to its body's centre (physics size)
+    this.segRoot = {}; this.boneRest = {};
+    for (const n of SEG_ROOT) if (REST[n] && n in DRIVE) {
+      const c = PARTS[DRIVE[n]].c;
+      this.segRoot[n] = DRIVE[n]; this.boneRest[n] = new THREE.Vector3(REST[n][0] * BS - c[0], REST[n][1] * BS - c[1], REST[n][2] * BS - c[2]);
+    }
   }
 
   makeBeast(id, color, hat, skin = 's_plush') {
@@ -155,9 +164,24 @@ export class Renderer {
     b.bones.Hips.position.copy(tv).divideScalar(this.rigScale);
     b.worldQ.clear();
     const parentQ = new THREE.Quaternion();   // rig root has no rotation
+    const S = BS * this.rigScale, wpos = b.worldP || (b.worldP = new Map());
+    wpos.clear();
     for (const bone of b.order) {
       const n = bone.name.replace(/^mixamorig:?/, '');
       const pq = bone.parent.isBone ? b.worldQ.get(bone.parent) : parentQ;
+      if (!bone.parent.isBone) wpos.set(bone, tv3.copy(b.bones.Hips.position).multiplyScalar(S).add(tv2.set(0, -MODEL_FLOOR * BS, 0)).clone());
+      else {
+        const pp = wpos.get(bone.parent);
+        if (this.segRoot[n] !== undefined) {               // stretch: this bone sits on its own body
+          const part = this.segRoot[n];
+          const target = tv2.copy(this.boneRest[n]).applyQuaternion(b.quat[part]).add(b.pos[part]);
+          bone.position.copy(tv3.copy(target).sub(pp).applyQuaternion(tq2.copy(pq).invert()).divideScalar(S));
+          wpos.set(bone, target.clone());
+        } else {
+          if (bone.userData.rest) bone.position.copy(bone.userData.rest);
+          wpos.set(bone, tv3.copy(bone.position).multiplyScalar(S).applyQuaternion(pq).add(pp).clone());
+        }
+      }
       let wq;
       if (n in DRIVE) {
         wq = tq.copy(b.quat[DRIVE[n]]).multiply(this.restWorldQ[n]).clone();
@@ -238,7 +262,7 @@ export class Renderer {
           if (nb) { const t = nb.b; bst.pos[i].lerp(tv.set(t[o], t[o + 1], t[o + 2]), alpha); bst.quat[i].slerp(tq.set(t[o + 3], t[o + 4], t[o + 5], t[o + 6]).normalize(), alpha); }
         }
         this.poseBeast(bst);
-        bst.ko = pl.ko; bst.name = pl.n; bst.me = pl.id === meId; bst.stun = pl.st || 0; bst.charging = pl.ch;
+        bst.ko = pl.ko; bst.name = pl.n; bst.owner = !!pl.o; bst.me = pl.id === meId; bst.stun = pl.st || 0; bst.charging = pl.ch;
       }
       for (const [id, bb] of this.beasts) if (!bb.seen) this.removeBeast(id);
       if (a.pr && this.props) this.props.forEach((m, i) => {
@@ -269,9 +293,9 @@ export class Renderer {
       const vis = tv.z < 1 && !(bb.me && !this.menuFollow) && bb.id !== this.menuFollow;
       bb.tag.style.display = vis ? '' : 'none';
       if (vis) { bb.tag.style.left = ((tv.x + 1) / 2 * w) + 'px'; bb.tag.style.top = ((1 - tv.y) / 2 * h) + 'px'; }
-      const label = (bb.me ? '▼ ' : '') + (bb.name || '') + (bb.ko ? ' 💫' : '');
+      const label = (bb.me ? '▼ ' : '') + (bb.owner ? '🔨 ' : '') + (bb.name || '') + (bb.ko ? ' 💫' : '');
       if (bb.tag.textContent !== label) bb.tag.textContent = label;
-      bb.tag.style.color = bb.me ? '#ffe14d' : '#fff';
+      bb.tag.style.color = bb.owner ? '#ffb02e' : bb.me ? '#ffe14d' : '#fff';
     }
     this.renderer.render(this.scene, this.camera);
   }
