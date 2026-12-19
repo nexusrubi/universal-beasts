@@ -100,3 +100,16 @@ end $$;
 
 revoke all on function public.buy_item(text), public.equip_item(text, text), public.claim_reward(boolean) from public, anon;
 grant execute on function public.buy_item(text), public.equip_item(text, text), public.claim_reward(boolean) to authenticated;
+
+-- Newer Supabase projects do not give the app's roles access to new tables automatically
+-- ("permission denied for table profiles"). Reading is allowed; writing still only goes through the functions above.
+grant usage on schema public to anon, authenticated;
+grant select on public.profiles, public.items to anon, authenticated;
+grant all on public.profiles, public.items to service_role;
+
+-- Anyone who signed up while that was broken gets their profile now.
+insert into public.profiles (id, username)
+  select u.id, u.raw_user_meta_data ->> 'username' from auth.users u
+  where u.raw_user_meta_data ->> 'username' ~ '^[A-Za-z0-9_]{3,16}$'
+    and not exists (select 1 from public.profiles p where p.id = u.id)
+on conflict do nothing;

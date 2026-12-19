@@ -8,7 +8,7 @@ addEventListener('mousedown', e => { if (e.target.tagName === 'CANVAS' || e.targ
 addEventListener('mouseup', e => { if (e.button === 0) mouse.l = false; if (e.button === 2) mouse.r = false; });
 addEventListener('contextmenu', e => e.preventDefault());
 
-export const touchState = {mx: 0, mz: 0, jump: false, punch: false, gl: false, gr: false, both: false};
+export const touchState = {mx: 0, mz: 0, jump: false, punch: false, gl: false, gr: false, both: false, aimX: 0, aimY: 0};
 // camera look: accumulated pixel deltas from touch drags / mouse, consumed once per frame
 const look = {dx: 0, dy: 0, taps: 0};
 export function consumeLook() { const r = {dx: look.dx, dy: look.dy, taps: look.taps}; look.dx = look.dy = 0; look.taps = 0; return r; }
@@ -46,10 +46,23 @@ export function setupTouch() {
   joy.addEventListener('pointermove', e => { if (e.pointerId === jid) moveJoy(e); });
   const endJoy = e => { if (e.pointerId !== jid) return; jid = null; knob.style.transform = ''; touchState.mx = touchState.mz = 0; };
   joy.addEventListener('pointerup', endJoy); joy.addEventListener('pointercancel', endJoy);
+  // arm buttons: keep holding and slide your finger to swing the arm (left / right / up / down)
+  const SLIDE = 70, clamp = v => Math.max(-1, Math.min(1, v));
+  const arms = new Map();                            // pointerId -> start point
   for (const [id, key] of [['bPunch', 'punch'], ['bJump', 'jump'], ['bL', 'gl'], ['bR', 'gr'], ['bLR', 'both']]) {
-    const el = document.getElementById(id);
-    const on = v => e => { touchState[key] = v; el.classList.toggle('on', v); if (v) { el.setPointerCapture(e.pointerId); if (navigator.vibrate) navigator.vibrate(8); } e.preventDefault(); };
+    const el = document.getElementById(id), arm = key === 'gl' || key === 'gr' || key === 'both';
+    const on = v => e => {
+      touchState[key] = v; el.classList.toggle('on', v);
+      if (v) { el.setPointerCapture(e.pointerId); if (navigator.vibrate) navigator.vibrate(8); if (arm) arms.set(e.pointerId, {x: e.clientX, y: e.clientY}); }
+      else if (arm) { arms.delete(e.pointerId); el.style.transform = ''; if (!arms.size) touchState.aimX = touchState.aimY = 0; }
+      e.preventDefault();
+    };
     el.addEventListener('pointerdown', on(true)); el.addEventListener('pointerup', on(false)); el.addEventListener('pointercancel', on(false));
+    if (arm) el.addEventListener('pointermove', e => {
+      const st = arms.get(e.pointerId); if (!st) return;
+      touchState.aimX = clamp((e.clientX - st.x) / SLIDE); touchState.aimY = clamp(-(e.clientY - st.y) / SLIDE);
+      el.style.transform = `translate(${touchState.aimX * 14}px,${-touchState.aimY * 14}px)`;
+    });
   }
 }
 
@@ -73,5 +86,5 @@ export function readInput() {
     const b = n => g.buttons[n] && (g.buttons[n].pressed || g.buttons[n].value > .3);
     jump ||= b(0); punch ||= b(2) || b(1); gl ||= b(4) || b(6); gr ||= b(5) || b(7);
   }
-  return {mx, mz, jump, punch, gl, gr, grab: gl || gr};
+  return {mx, mz, jump, punch, gl, gr, grab: gl || gr, aimX: touchState.aimX, aimY: touchState.aimY};
 }

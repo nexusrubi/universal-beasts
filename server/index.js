@@ -181,6 +181,7 @@ class Room {
     this.clients.delete(ws); this.match.removePlayer(c.id);
   }
   onEvent(e) {
+    if (e.e === 'step') return;                       // footsteps are not sent over the network
     if (e.e === 'roundEnd') {
       for (const [ws, c] of this.clients) {
         if (!c.account) continue;
@@ -236,7 +237,7 @@ wss.on('connection', (ws, req) => {
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (m.t === 'join' && !room) { room = findRoom(m.room ? String(m.room).slice(0, 8).replace(/[^A-Za-z0-9]/g, '') : null); room.add(ws, client); }
-    else if (m.t === 'in' && room && Array.isArray(m.i)) room.match.setInput(id, m.i.length > 5 ? {mx: m.i[0], mz: m.i[1], jump: m.i[2], punch: m.i[3], gl: m.i[5], gr: m.i[6], ap: m.i[7]} : {mx: m.i[0], mz: m.i[1], jump: m.i[2], punch: m.i[3], grab: m.i[4]});
+    else if (m.t === 'in' && room && Array.isArray(m.i)) room.match.setInput(id, m.i.length > 5 ? {mx: m.i[0], mz: m.i[1], jump: m.i[2], punch: m.i[3], gl: m.i[5], gr: m.i[6], ap: m.i[7], aw: m.i[8]} : {mx: m.i[0], mz: m.i[1], jump: m.i[2], punch: m.i[3], grab: m.i[4]});
     else if (m.t === 'ping') ws.send(JSON.stringify({t: 'pong', c: m.c}));
   });
   ws.on('close', () => { if (room) room.remove(ws); });

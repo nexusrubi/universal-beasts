@@ -1,74 +1,148 @@
-// Synthesised sound effects (Web Audio): punchy layered impacts, whooshes and thuds.
-// Every sound is built at runtime from noise + oscillators + filters, so there are no audio files to license.
-let AC = null, master = null, comp = null, noiseBuf = null, volume = .8;
+// Synthesised sound effects (Web Audio). Every sound is built at runtime from noise, oscillators and
+// filters, so there are no audio files to license. Layers per sound + a small room reverb + distance volume.
+let AC = null, master = null, dry = null, wet = null, noiseBuf = null, pinkBuf = null, volume = .8, shaper = null;
 
 export function initAudio() {
   if (!AC) {
     try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
-    comp = AC.createDynamicsCompressor(); comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 5;
+    const comp = AC.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = .002; comp.release.value = .15;
     master = AC.createGain(); master.gain.value = volume; master.connect(comp).connect(AC.destination);
+    dry = AC.createGain(); dry.connect(master);
+    // reverb: a short, dark decaying-noise impulse (a big padded room)
+    const len = Math.floor(AC.sampleRate * .9), ir = AC.createBuffer(2, len, AC.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch); let lp = 0;
+      for (let i = 0; i < len; i++) { lp += (Math.random() * 2 - 1 - lp) * .25; d[i] = lp * Math.pow(1 - i / len, 3.2) * (i < 200 ? i / 200 : 1); }
+    }
+    const conv = AC.createConvolver(); conv.buffer = ir;
+    wet = AC.createGain(); wet.gain.value = .22; wet.connect(conv).connect(master);
     noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
-    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    pinkBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
+    const n = noiseBuf.getChannelData(0), p = pinkBuf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < n.length; i++) {
+      const w = Math.random() * 2 - 1; n[i] = w;
+      b0 = .997 * b0 + w * .029; b1 = .985 * b1 + w * .032; b2 = .95 * b2 + w * .048; p[i] = (b0 + b1 + b2) * 2.2;
+    }
+    shaper = AC.createWaveShaper(); const c = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = i / 1024 * 2 - 1; c[i] = Math.tanh(x * 3); }
+    shaper.curve = c; const sg = AC.createGain(); sg.gain.value = .5; shaper.connect(sg).connect(dry);
   }
   if (AC.state === 'suspended') AC.resume();
 }
 export function setVolume(v) { volume = v; if (master) master.gain.value = v; }
 const rnd = (a, b) => a + Math.random() * (b - a);
 
+// a voice: gain (volume by distance) -> pan -> dry + reverb send
+function bus(vol = 1, pan = 0, send = 1) {
+  const g = AC.createGain(); g.gain.value = vol;
+  let out = g;
+  if (AC.createStereoPanner) { const p = AC.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); out = p; }
+  out.connect(dry);
+  const s = AC.createGain(); s.gain.value = send; out.connect(s).connect(wet);
+  setTimeout(() => { try { g.disconnect(); out.disconnect(); s.disconnect(); } catch {} }, 3000);
+  return g;
+}
 function env(g, t, peak, attack, decay) {
-  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + attack);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(.0002, peak), t + attack);
   g.gain.exponentialRampToValueAtTime(.0001, t + attack + decay);
 }
-function noise(t, {type = 'lowpass', f = 1000, f2 = null, q = .7, peak = .5, attack = .002, decay = .1, dest = master}) {
-  const src = AC.createBufferSource(); src.buffer = noiseBuf; src.playbackRate.value = rnd(.85, 1.15);
+function noise(t, dest, {type = 'lowpass', f = 1000, f2 = null, q = .7, peak = .5, attack = .002, decay = .1, pink = false, rate = 1}) {
+  const src = AC.createBufferSource(); src.buffer = pink ? pinkBuf : noiseBuf; src.playbackRate.value = rate * rnd(.9, 1.1);
   const fl = AC.createBiquadFilter(); fl.type = type; fl.frequency.setValueAtTime(f, t); fl.Q.value = q;
   if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + attack + decay);
   const g = AC.createGain(); env(g, t, peak, attack, decay);
-  src.connect(fl).connect(g).connect(dest); src.start(t, Math.random() * .5); src.stop(t + attack + decay + .05);
+  src.connect(fl).connect(g).connect(dest); src.start(t, Math.random() * .6); src.stop(t + attack + decay + .05);
 }
-function tone(t, {f = 120, f2 = 45, type = 'sine', peak = .6, attack = .003, decay = .15, dest = master}) {
+function tone(t, dest, {f = 120, f2 = 45, type = 'sine', peak = .6, attack = .003, decay = .15}) {
   const o = AC.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + attack + decay);
   const g = AC.createGain(); env(g, t, peak, attack, decay);
   o.connect(g).connect(dest); o.start(t); o.stop(t + attack + decay + .05);
 }
-let drive = null;
-function crunch() {                 // soft-clip bus for heavy hits
-  if (drive) return drive;
-  const ws = AC.createWaveShaper(), n = 1024, c = new Float32Array(n);
-  for (let i = 0; i < n; i++) { const x = i / n * 2 - 1; c[i] = Math.tanh(x * 3.2); }
-  ws.curve = c; const g = AC.createGain(); g.gain.value = .55; ws.connect(g).connect(master); return (drive = ws);
+// a short "hff!" effort grunt: buzzy source through two vowel formants
+function grunt(t, dest, {f = 150, peak = .12, decay = .14, vowel = [650, 1150]} = {}) {
+  const o = AC.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * rnd(.9, 1.15), t); o.frequency.exponentialRampToValueAtTime(f * .7, t + decay);
+  const g = AC.createGain(); env(g, t, peak, .015, decay);
+  for (const [fr, q] of [[vowel[0], 6], [vowel[1], 8]]) { const b = AC.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = fr * rnd(.92, 1.08); b.Q.value = q; o.connect(b).connect(g); }
+  g.connect(dest); o.start(t); o.stop(t + decay + .05);
+  noise(t, dest, {type: 'bandpass', f: 1800, q: 1, peak: peak * .5, attack: .01, decay: decay * .8});    // breath
 }
 
-// a punch landing on a stuffed body: low thump + fabric "fwump" + a sharp slap transient
-export function hit(power = 1, head = false) {
-  if (!AC) return; const t = AC.currentTime, p = Math.min(2.5, power), pitch = rnd(.9, 1.1) * (head ? 1.25 : 1);
-  tone(t, {f: 150 * pitch, f2: 48, peak: .55 * p, decay: .11 + .06 * p});                                         // body thump
-  noise(t, {type: 'lowpass', f: 2200 * pitch, f2: 300, peak: .5 * p, decay: .09 + .04 * p});                     // fabric impact
-  noise(t, {type: 'bandpass', f: 3200 * pitch, q: 1.2, peak: (head ? .45 : .25) * p, decay: .025});               // slap transient
-  if (p > 1.3) {                                                                                                     // haymaker: extra weight + crunch
-    tone(t, {f: 90, f2: 32, peak: .5 * (p - 1), decay: .25, dest: crunch()});
-    noise(t + .01, {type: 'lowpass', f: 900, f2: 120, peak: .35 * (p - 1), decay: .3});
+// a punch landing on a stuffed body: sub thump + cloth "fwump" + skin slap + a click on the very front
+export function hit(power = 1, head = false, vol = 1, pan = 0) {
+  if (!AC) return; const t = AC.currentTime, p = Math.min(2.5, power), k = rnd(.88, 1.12) * (head ? 1.2 : 1);
+  const d = bus(vol, pan, .7 + p * .3);
+  tone(t, d, {f: 125 * k, f2: 42, peak: .6 * p, attack: .002, decay: .09 + .07 * p});
+  noise(t, d, {type: 'lowpass', f: 1500 * k, f2: 220, q: 1.1, peak: .55 * p, attack: .002, decay: .08 + .05 * p, pink: true});
+  noise(t, d, {type: 'bandpass', f: 2300 * k, q: 1.6, peak: (head ? .5 : .3) * p, attack: .001, decay: .022});
+  noise(t, d, {type: 'highpass', f: 5000, peak: .25 * p, attack: .0005, decay: .006});
+  if (head) tone(t + .005, d, {f: 600 * k, f2: 260, type: 'triangle', peak: .08 * p, decay: .06});      // hollow "bonk"
+  if (p > 1.25) {                                                                                      // haymaker: weight + crunch + a tail
+    tone(t, shaper, {f: 85, f2: 30, peak: .6 * (p - .9), decay: .28});
+    noise(t + .012, d, {type: 'lowpass', f: 800, f2: 90, peak: .4 * (p - 1), decay: .32, pink: true});
+    noise(t + .03, d, {type: 'bandpass', f: 400, f2: 180, q: 2, peak: .12 * (p - 1), decay: .2});
   }
 }
-export function kick(power = 1.5) { if (!AC) return; hit(power, false); const t = AC.currentTime; tone(t, {f: 70, f2: 30, peak: .5, decay: .3, dest: crunch()}); }
-export function whoosh(power = 1) {
-  if (!AC) return; const t = AC.currentTime;
-  noise(t, {type: 'bandpass', f: 380, f2: 1600 + 600 * power, q: 1.4, peak: .14 * power, attack: .05, decay: .12});
+export function kick(vol = 1, pan = 0) {
+  if (!AC) return; hit(1.9, false, vol, pan);
+  const t = AC.currentTime, d = bus(vol, pan, 1);
+  tone(t, shaper, {f: 65, f2: 28, peak: .55 * vol, decay: .32});
+  noise(t + .02, d, {type: 'lowpass', f: 500, f2: 80, peak: .3, decay: .25, pink: true});
 }
-export function jump() { if (!AC) return; const t = AC.currentTime; noise(t, {type: 'bandpass', f: 600, f2: 1400, q: 1, peak: .08, attack: .02, decay: .1}); tone(t, {f: 220, f2: 380, type: 'triangle', peak: .05, decay: .12}); }
-export function grab() { if (!AC) return; const t = AC.currentTime; noise(t, {type: 'bandpass', f: 1800, q: 2, peak: .12, decay: .06}); noise(t + .03, {type: 'highpass', f: 2500, peak: .05, decay: .05}); }
-export function thud(power = 1) { if (!AC) return; const t = AC.currentTime; tone(t, {f: 90, f2: 40, peak: .4 * power, decay: .18}); noise(t, {type: 'lowpass', f: 700, f2: 150, peak: .3 * power, decay: .15}); }
-export function splash(lava = false) {
-  if (!AC) return; const t = AC.currentTime;
-  noise(t, {type: 'lowpass', f: lava ? 1200 : 4000, f2: 300, peak: .45, attack: .01, decay: .6});
-  noise(t + .05, {type: 'bandpass', f: lava ? 300 : 1200, f2: 200, q: .8, peak: .25, attack: .03, decay: .8});
-  if (lava) tone(t, {f: 60, f2: 30, type: 'sawtooth', peak: .12, decay: .7});
+export function whoosh(power = 1, vol = 1, pan = 0) {
+  if (!AC) return; const t = AC.currentTime, d = bus(vol, pan, .5), len = .1 + .05 * power;
+  noise(t, d, {type: 'bandpass', f: 300, f2: 1300 + 700 * power, q: 2.2, peak: .16 * power, attack: len * .6, decay: len * .7});
+  noise(t + .02, d, {type: 'bandpass', f: 600, f2: 2600, q: 3, peak: .06 * power, attack: len * .5, decay: len * .6});
+}
+export function swing(power = 1, vol = 1, pan = 0) {
+  if (!AC) return; whoosh(power, vol, pan);
+  if (power > 1.2 || Math.random() < .35) grunt(AC.currentTime, bus(vol, pan, .4), {f: power > 1.2 ? 135 : 175, peak: .07 + .04 * power, vowel: power > 1.2 ? [600, 1000] : [700, 1250]});
+}
+export function throwIt(power = 1, vol = 1, pan = 0) {
+  if (!AC) return; const t = AC.currentTime, d = bus(vol, pan, .6);
+  grunt(t, d, {f: 125, peak: .16, decay: .2, vowel: [580, 950]});
+  noise(t + .04, d, {type: 'bandpass', f: 250, f2: 2200 + 400 * power, q: 1.8, peak: .2, attack: .12, decay: .22});
+}
+export function jump(vol = 1) {
+  if (!AC) return; const t = AC.currentTime, d = bus(vol, 0, .3);
+  noise(t, d, {type: 'lowpass', f: 400, f2: 150, peak: .2, decay: .06, pink: true});
+  grunt(t, d, {f: 210, peak: .05, decay: .09, vowel: [750, 1300]});
+}
+export function grab(vol = 1) {
+  if (!AC) return; const t = AC.currentTime, d = bus(vol, 0, .2);
+  noise(t, d, {type: 'bandpass', f: 1400, f2: 3000, q: 1.5, peak: .14, attack: .004, decay: .05});        // fabric "fsht"
+  noise(t + .035, d, {type: 'bandpass', f: 3200, f2: 1800, q: 2, peak: .07, attack: .003, decay: .07});
+  tone(t, d, {f: 180, f2: 110, peak: .12, decay: .05});                                                  // squeeze
+}
+// soft plush footfalls
+export function step(pow = .5, vol = 1, pan = 0) {
+  if (!AC) return; const t = AC.currentTime, d = bus(vol * (.35 + pow * .5), pan, .15), k = rnd(.85, 1.2);
+  noise(t, d, {type: 'lowpass', f: 380 * k, f2: 120, q: 1.2, peak: .35, attack: .004, decay: .05 + pow * .03, pink: true});
+  tone(t, d, {f: 95 * k, f2: 55, peak: .18, decay: .05});
+  noise(t + .01, d, {type: 'bandpass', f: 2400 * k, q: 2, peak: .03, decay: .03});                        // a little scuff
+}
+export function thud(power = 1, vol = 1, pan = 0) {
+  if (!AC) return; const t = AC.currentTime, p = Math.min(2, power), d = bus(vol, pan, .6 + p * .3);
+  tone(t, d, {f: 95, f2: 36, peak: .5 * p, decay: .16 + .08 * p});
+  noise(t, d, {type: 'lowpass', f: 900, f2: 120, peak: .4 * p, decay: .14 + .06 * p, pink: true});
+  noise(t + .015, d, {type: 'bandpass', f: 1600, q: 1.2, peak: .08 * p, decay: .05});
+  if (p > 1.2) tone(t, shaper, {f: 60, f2: 28, peak: .35 * (p - 1), decay: .3});
+}
+export function splash(lava = false, vol = 1) {
+  if (!AC) return; const t = AC.currentTime, d = bus(vol, 0, 1);
+  noise(t, d, {type: 'lowpass', f: lava ? 1200 : 5000, f2: 300, peak: .5, attack: .008, decay: .55});
+  noise(t + .04, d, {type: 'bandpass', f: lava ? 300 : 1400, f2: 220, q: .8, peak: .3, attack: .03, decay: .8});
+  for (let i = 0; i < 6; i++) tone(t + .08 + Math.random() * .4, d, lava ? {f: rnd(50, 90), f2: 40, type: 'sine', peak: .12, decay: .12}
+    : {f: rnd(500, 1300), f2: rnd(1400, 2400), type: 'sine', peak: .05, decay: .05});               // bubbles / sizzles
+  if (lava) noise(t + .1, d, {type: 'highpass', f: 3000, peak: .12, attack: .1, decay: 1.2});
 }
 export function ko() {
-  if (!AC) return; const t = AC.currentTime;
-  for (let i = 0; i < 3; i++) tone(t + .08 + i * .11, {f: 1400 - i * 180, f2: 1250 - i * 180, type: 'sine', peak: .07, decay: .09});   // little birds
-  tone(t, {f: 420, f2: 120, type: 'triangle', peak: .15, decay: .35});
+  if (!AC) return; const t = AC.currentTime, d = bus(1, 0, .8);
+  for (let i = 0; i < 4; i++) tone(t + .1 + i * .1, d, {f: 1500 - i * 150, f2: 1350 - i * 150, type: 'sine', peak: .06, decay: .08});   // little birds
+  tone(t, d, {f: 440, f2: 110, type: 'triangle', peak: .16, decay: .4});
+  grunt(t, d, {f: 160, peak: .09, decay: .35, vowel: [500, 900]});                                     // "ooof"
 }
 export function blip(f = 660, f2 = 990, type = 'triangle', vol = .08, delay = 0) {
-  if (!AC) return; const t = AC.currentTime + delay; tone(t, {f, f2, type, peak: vol, attack: .005, decay: .15});
+  if (!AC) return; const t = AC.currentTime + delay; tone(t, bus(1, 0, .2), {f, f2, type, peak: vol, attack: .005, decay: .15});
 }

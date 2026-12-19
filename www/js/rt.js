@@ -8,8 +8,8 @@ import {Match, DT} from '../shared/sim.js';
 const SNAP_HZ = 12, ROOM_MAX = 8, DELAY = 190;           // ms of interpolation delay on guests
 const rid = () => Math.random().toString(36).slice(2, 10);
 const code5 = () => Math.random().toString(36).slice(2, 7).toUpperCase();
-const enc = i => [+i.mx.toFixed(2), +i.mz.toFixed(2), i.jump ? 1 : 0, i.punch ? 1 : 0, i.gl ? 1 : 0, i.gr ? 1 : 0, +(i.ap || 0).toFixed(2)];
-const dec = a => ({mx: a[0], mz: a[1], jump: !!a[2], punch: !!a[3], gl: !!a[4], gr: !!a[5], ap: a[6]});
+const enc = i => [+i.mx.toFixed(2), +i.mz.toFixed(2), i.jump ? 1 : 0, i.punch ? 1 : 0, i.gl ? 1 : 0, i.gr ? 1 : 0, +(i.ap || 0).toFixed(2), +(i.aw || 0).toFixed(2)];
+const dec = a => ({mx: a[0], mz: a[1], jump: !!a[2], punch: !!a[3], gl: !!a[4], gr: !!a[5], ap: a[6], aw: a[7]});
 
 export class RtOnline {
   constructor({room, name, color, hat, skin, onEvent, onWelcome, onClose, onHost}) {
@@ -66,7 +66,7 @@ export class RtOnline {
   becomeHost() {
     this.match = new Match({arena: Math.floor(Math.random() * 4), minPlayers: 4, onEvent: e => {
       this.cb.onEvent && this.cb.onEvent(e);
-      this.ch.send({type: 'broadcast', event: 'ev', payload: e});
+      if (e.e !== 'step') this.ch.send({type: 'broadcast', event: 'ev', payload: e});   // footsteps stay local (saves messages)
     }});
     this.match.timer = .5;
     this.acc = 0; this.snapAcc = 0;

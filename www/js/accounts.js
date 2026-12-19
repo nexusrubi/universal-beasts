@@ -9,17 +9,20 @@ export const hasSupabase = !!sb;
 const emailFor = u => `${u.toLowerCase()}@players.universalbeasts.app`;
 const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 
+const friendly = m => /permission denied/i.test(m)
+  ? 'The Supabase database is missing a permission. Run supabase/fix_permissions.sql in Supabase → SQL Editor, then try again.' : m;
 const profileOut = p => p && {id: p.id, username: p.username, coins: p.coins, wins: p.wins, rounds: p.rounds, owned: p.owned, equipped: p.equipped};
 async function myProfile() {
   const {data: {session}} = await sb.auth.getSession();
   if (!session) return null;
   const {data, error} = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(friendly(error.message));
+  if (!data) throw new Error('Logged in, but your profile is missing. Run supabase/fix_permissions.sql in the Supabase SQL Editor.');
   return profileOut(data);
 }
 async function rpc(fn, args) {
   const {data, error} = await sb.rpc(fn, args);
-  if (error) throw new Error(error.message.replace(/^.*?:\s*/, '') || 'Request failed');
+  if (error) throw new Error(friendly(error.message).replace(/^[^:]*exception:\s*/i, '') || 'Request failed');
   return profileOut(Array.isArray(data) ? data[0] : data);
 }
 export const accounts = {
@@ -27,10 +30,11 @@ export const accounts = {
   async register(username, password) {
     if (!USERNAME_RE.test(username)) throw new Error('Username: 3-16 letters, numbers or _');
     if (password.length < 6) throw new Error('Password must be at least 6 characters');
-    const {data: taken} = await sb.from('profiles').select('id').ilike('username', username).limit(1);
+    const {data: taken} = await sb.from('profiles').select('id').ilike('username', username.replace(/_/g, '\\_')).limit(1);
     if (taken && taken.length) throw new Error('That username is taken');
     const {data, error} = await sb.auth.signUp({email: emailFor(username), password, options: {data: {username}}});
-    if (error) throw new Error(/registered|exists/i.test(error.message) ? 'That username is taken' : error.message);
+    if (error) throw new Error(/registered|exists/i.test(error.message) ? 'That username is taken'
+      : /database error/i.test(error.message) ? 'Supabase could not save the account. Re-run supabase/schema.sql in the SQL Editor.' : friendly(error.message));
     if (!data.session) throw new Error('Account made, but Supabase wants email confirmation. Turn off "Confirm email" in Supabase → Authentication → Email.');
     return {profile: await myProfile()};
   },

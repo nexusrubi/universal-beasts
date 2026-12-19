@@ -301,31 +301,44 @@ function feed(html) {
 let toastT = 0;
 function toast(s) { $('toast').textContent = s; $('toast').style.opacity = 1; toastT = 3; sfx(880, .12, 'triangle', .08); sfx(1320, .2, 'triangle', .08, 0, .1); }
 const nameOf = id => { const snap = currentSnap(); const p = snap && snap.pl.find(q => q.id === id); return p ? p.n : '?'; };
+// where a sound comes from: quieter with distance, panned left / right of the camera
+function heard(e) {
+  let p = e.p;
+  if (!p) { const snap = currentSnap(), pl = snap && snap.pl.find(q => q.id === e.id); if (pl && pl.b) p = [pl.b[0], pl.b[1], pl.b[2]]; }
+  if (!p || !R.camera) return [1, 0];
+  const c = R.camera.position, dx = p[0] - c.x, dz = p[2] - c.z, d = Math.hypot(dx, p[1] - c.y, dz);
+  const yaw = R.cam.yaw, rx = Math.cos(yaw), rz = -Math.sin(yaw);      // camera right
+  return [Math.max(.08, Math.min(1, 5 / Math.max(5, d))), Math.max(-.8, Math.min(.8, (dx * rx + dz * rz) / Math.max(2, d)))];
+}
 function onGameEvent(e) {
   const mine = e.id === S.meId;
+  const [vol, pan] = (e.e === 'round' || e.e === 'go' || e.e === 'roundEnd') ? [1, 0] : heard(e);
   switch (e.e) {
     case 'round': if (S.match && S.match.training) { banner('TRAINING', 'Open MODS (top right) to tweak the physics', 2.5); break; }
       banner(ARENAS[e.arena].name, `Round ${e.round} · last beast standing wins`, 3); sfx(330, .2, 'triangle', .08); break;
     case 'go': banner('GO!', '', 1); sfx(660, .25, 'square', .08, 1.5); break;
-    case 'swing': if (mine) SFX.whoosh(.8); break;
+    case 'swing': SFX.swing(.8, mine ? 1 : vol * .7, pan); break;
     case 'hit': {
       const big = e.kind === 'haymaker' || e.kind === 'kick';
-      if (e.kind === 'kick') SFX.kick(); else SFX.hit(e.kind === 'haymaker' ? 1.4 + Math.min(1, (e.dmg || 0) / 60) : .7 + Math.min(.5, (e.dmg || 0) / 40), e.head); R.burst(e.p, big ? '#ffd24a' : '#fff6c2', big ? 16 : 8, big ? 5 : 3);
+      if (e.kind === 'kick') SFX.kick(vol, pan); else SFX.hit(e.kind === 'haymaker' ? 1.4 + Math.min(1, (e.dmg || 0) / 60) : .7 + Math.min(.5, (e.dmg || 0) / 40), e.head, vol, pan); R.burst(e.p, big ? '#ffd24a' : '#fff6c2', big ? 16 : 8, big ? 5 : 3);
       R.burst(e.p, '#f4ecdc', big ? 8 : 4, 2, .03);                 // tufts of plush stuffing
       if (mine || e.by === S.meId) { buzz(big ? 40 : 15); if (big) R.shake = Math.max(R.shake, mine ? 1 : .5); }
       if (big && e.by === S.meId) feed(`💥 ${e.kind === 'kick' ? 'Dropkick' : 'Haymaker'} on ${esc(nameOf(e.id))}`);
       break;
     }
-    case 'haymaker': SFX.whoosh(1.6); break;
-    case 'kick': SFX.whoosh(1.3); break;
+    case 'haymaker': SFX.swing(1.6, vol, pan); break;
+    case 'kick': SFX.swing(1.3, vol, pan); break;
     case 'climb': if (mine) SFX.thud(.6); break;
+    case 'step': if (vol > .3) SFX.step(e.pow || .5, mine ? 1 : vol * .8, pan); break;
+    case 'land': SFX.thud(.6 + (e.pow || 0), vol, pan); if (mine) buzz(20); break;
+    case 'slam': { const k = Math.min(2, (e.pow || 6) / 7); SFX.thud(k, vol, pan); if (e.p) R.burst(e.p, '#f4ecdc', 6, 2, .03); if (mine) { buzz(30); R.shake = Math.max(R.shake, .5 * k); } break; }
     case 'ko': SFX.ko(); feed(`💫 ${esc(nameOf(e.id))} is knocked out`); if (mine) { banner('KNOCKED OUT!', 'mash nothing — you will wake up', 1.6); buzz([40, 30, 40]); } break;
-    case 'jump': if (mine) SFX.jump(); break;
-    case 'grab': if (mine) SFX.grab(); break;
-    case 'throw': SFX.whoosh(2); break;
+    case 'jump': SFX.jump(mine ? 1 : vol * .6); break;
+    case 'grab': SFX.grab(mine ? 1 : vol * .6); break;
+    case 'throw': SFX.throwIt(Math.min(2, (e.pow || 9) / 8), vol, pan); if (mine) buzz(25); break;
     case 'out': {
       { const lava = !!(ARENAS[R.arenaIndex] && ARENAS[R.arenaIndex].liquid && ARENAS[R.arenaIndex].liquid.kind === 'lava'), wet = !!(ARENAS[R.arenaIndex] && ARENAS[R.arenaIndex].liquid);
-        R.burst(e.p, lava ? '#ffb347' : '#d8f2ff', 24, 5, .09); if (wet) SFX.splash(lava); else SFX.whoosh(1.2); }
+        R.burst(e.p, lava ? '#ffb347' : '#d8f2ff', 24, 5, .09); if (wet) SFX.splash(lava, Math.max(.4, vol)); else SFX.whoosh(1.2, vol, pan); }
       feed(e.by ? `🥊 ${esc(nameOf(e.by))} ➜ ${esc(nameOf(e.id))}` : `🌊 ${esc(nameOf(e.id))} fell out`);
       if (mine) { banner('YOU\'RE OUT!', S.match && S.match.training ? 'respawning…' : 'tap to watch other beasts', 2); buzz(150); }
       else if (e.by && e.by === S.meId) { banner(`You eliminated ${nameOf(e.id)}!`, '', 1.5); }
@@ -352,8 +365,10 @@ function currentSnap() {
 /* ------------------------------------------------------------ camera + HUD */
 function worldInput() {
   const i = readInput(), [x, z] = R.toWorld(i.mx, i.mz);
-  const ap = Math.max(-1, Math.min(1, (.32 - R.cam.pitch) * 2.2));   // look up = reach up
-  return {...i, mx: x, mz: z, ap};
+  // arms aim where the camera looks; sliding a finger on L / R / L+R swings them further
+  const ap = Math.max(-1, Math.min(1, (.32 - R.cam.pitch) * 2.2 + (i.aimY || 0) * 1.2));   // look up = reach up
+  const aw = R.aimYaw() - (i.aimX || 0) * 1.4;
+  return {mx: x, mz: z, jump: i.jump, punch: i.punch, gl: i.gl, gr: i.gr, grab: i.grab, ap, aw};
 }
 const meAlive = sample => !!(sample && S.meId && sample.a.pl.some(p => p.id === S.meId && p.b));
 function applyLook(dt, sample) {

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone as skeletonClone} from 'three/addons/utils/SkeletonUtils.js';
-import {ARENAS, PARTS, PART} from '../shared/sim.js';
+import {ARENAS, PARTS, PART, BS} from '../shared/sim.js';
 import {REST, MODEL_FLOOR} from '../shared/rig.js';
 import {colorOf} from '../shared/items.js';
 import {skinMaterial, makeFace, SKIN_KIND} from './skins.js';
@@ -69,11 +69,12 @@ export class Renderer {
       const t = new THREE.CanvasTexture(c); t.flipY = this.baseMat.map.flipY; t.colorSpace = THREE.SRGBColorSpace;
       this.greyMap = t;
     }
-    this.restHips = new THREE.Vector3(...REST.Hips);
+    this.restHips = new THREE.Vector3(...REST.Hips).multiplyScalar(BS);
   }
 
   makeBeast(id, color, hat, skin = 's_plush') {
     const obj = skeletonClone(this.template);
+    obj.scale.setScalar(BS);                          // beasts are drawn at the physics size
     const rig = obj.getObjectByName(this.rigName);   // same name in every clone
     const bones = {};
     let mesh = null;
@@ -86,7 +87,7 @@ export class Renderer {
     });
     const hips = bones.Hips;
     const order = []; const walk = b => { order.push(b); for (const c of b.children) if (c.isBone) walk(c); }; walk(hips);
-    const hatObj = this.makeHat(hat, color); this.scene.add(hatObj);
+    const hatObj = this.makeHat(hat, color); hatObj.scale.setScalar(BS); this.scene.add(hatObj);
     if (SKIN_KIND[skin] !== 'smooth') hatObj.add(this.faceFor(mesh.material));   // the face rides on the head transform with the hat
     this.scene.add(obj);
     const tag = document.createElement('div'); tag.className = 'tag'; document.getElementById('tags').appendChild(tag);
@@ -149,6 +150,7 @@ export class Renderer {
     const pel = b.pos[P.PELVIS], pelQ = b.quat[P.PELVIS];
     // hips position: pelvis centre + rotated rest offset
     tv.copy(this.restHips).sub(new THREE.Vector3(...PARTS[P.PELVIS].c)).applyQuaternion(pelQ).add(pel);
+    tv.divideScalar(BS);                      // into the clone's (scaled) space
     tv.y += MODEL_FLOOR;                      // into rig space (rig sits at y = -MODEL_FLOOR)
     b.bones.Hips.position.copy(tv).divideScalar(this.rigScale);
     b.worldQ.clear();
@@ -168,7 +170,7 @@ export class Renderer {
     }
     // hat follows the head body
     const hq = b.quat[P.HEAD];
-    b.hat.position.copy(new THREE.Vector3(0, .2, .0).applyQuaternion(hq).add(b.pos[P.HEAD]));
+    b.hat.position.copy(new THREE.Vector3(0, .2 * BS, .0).applyQuaternion(hq).add(b.pos[P.HEAD]));
     b.hat.quaternion.copy(hq);
     if (b.propeller) b.propeller.rotation.y += .5;
   }
@@ -263,7 +265,7 @@ export class Renderer {
     // name tags
     const w = innerWidth, h = innerHeight;
     for (const bb of this.beasts.values()) {
-      tv.copy(bb.pos[P.HEAD]); tv.y += .55; tv.project(this.camera);
+      tv.copy(bb.pos[P.HEAD]); tv.y += .45; tv.project(this.camera);
       const vis = tv.z < 1 && !(bb.me && !this.menuFollow) && bb.id !== this.menuFollow;
       bb.tag.style.display = vis ? '' : 'none';
       if (vis) { bb.tag.style.left = ((tv.x + 1) / 2 * w) + 'px'; bb.tag.style.top = ((1 - tv.y) / 2 * h) + 'px'; }
@@ -292,7 +294,7 @@ export class Renderer {
     const A = ARENAS[Math.max(0, this.arenaIndex)];
     let target;
     if (follow) {
-      target = tv.copy(follow.pos[P.PELVIS]); target.y += .75;
+      target = tv.copy(follow.pos[P.PELVIS]); target.y += .62;
       if (!this.camInit) {                            // start behind the beast, looking toward the arena centre
         C.yaw = Math.atan2(target.x - 0, target.z - 0); C.pitch = .32; this.camInit = true; this.camTarget.copy(target);
       }
@@ -308,7 +310,7 @@ export class Renderer {
     }
     const k = 1 - Math.exp(-dt * (follow ? 10 : 2));
     this.camTarget.lerp(target, k);
-    const want = follow ? (menu ? 3.4 : C.dist) : 9.5;
+    const want = follow ? (menu ? 2.9 : C.dist) : 9.5;
     // menu: shift the picture so your beast stands to the right of the menu column
     const w = innerWidth, h = innerHeight;
     if (menu && w > h) this.camera.setViewOffset(w, h, -w * .2, 0, w, h); else if (this.camera.view) this.camera.clearViewOffset();
@@ -329,6 +331,7 @@ export class Renderer {
     this.sun.position.set(c.x + 5, c.y + 12, c.z + 7); this.sun.target.position.copy(c);
   }
   // camera-relative movement: turn stick (mx, mz) into world-space (x, z)
+  aimYaw() { return this.cam.yaw + Math.PI; }        // the direction the camera looks, as a beast yaw
   toWorld(mx, mz) {
     const y = this.cam.yaw, c = Math.cos(y), s = Math.sin(y);
     return [mx * c + mz * s, -mx * s + mz * c];
